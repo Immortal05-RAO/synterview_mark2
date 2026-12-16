@@ -152,6 +152,7 @@ export const useBodyLanguage = ({ videoRef, enabled, collecting }: Options): Use
     const motionY: number[] = [];
     const motionRoll: number[] = [];
     const shoulderX: number[] = [];
+    const faceSizes: number[] = [];
 
     setStatus('loading');
 
@@ -245,7 +246,7 @@ export const useBodyLanguage = ({ videoRef, enabled, collecting }: Options): Use
       const nose: NormalizedLandmark = landmarks[1];
       let posture: number | null = null;
       let shoulderLevel = 1;
-      let shoulderMid = nose.x;
+      let shoulderMid: number | null = null;
       if (pose) {
         const poseResult = pose.detectForVideo(video, timestamp + 0.5);
         const body = poseResult.landmarks?.[0];
@@ -276,16 +277,21 @@ export const useBodyLanguage = ({ videoRef, enabled, collecting }: Options): Use
         posture = clamp01(ramp(Math.abs(roll), 6, 22) * 0.8 + 0.2);
       }
 
-      // Steadiness: how much the head and shoulders drift around over the last couple of seconds
+      // Steadiness: how much the head and shoulders drift around over the last couple of seconds.
+      // Positions are compared first and scaled by the average face size afterwards: scaling every
+      // frame by its own face size turned tiny detection jitter into what looked like constant movement.
       const faceSize = Math.max(Math.abs(landmarks[454].x - landmarks[234].x), 1e-3);
-      motionX.push(nose.x / faceSize);
-      motionY.push(nose.y / faceSize);
+      motionX.push(nose.x);
+      motionY.push(nose.y);
       motionRoll.push(roll);
-      shoulderX.push(shoulderMid / faceSize);
-      [motionX, motionY, motionRoll, shoulderX].forEach((buf) => {
+      faceSizes.push(faceSize);
+      if (shoulderMid === null) shoulderX.length = 0; // never mix in frames where shoulders were not seen
+      else shoulderX.push(shoulderMid);
+      [motionX, motionY, motionRoll, faceSizes, shoulderX].forEach((buf) => {
         if (buf.length > MOTION_WINDOW) buf.shift();
       });
-      const movement = std(motionX) + std(motionY) + std(motionRoll) / 20 + std(shoulderX) * 0.5;
+      const scale = faceSizes.reduce((x, y) => x + y, 0) / faceSizes.length;
+      const movement = (std(motionX) + std(motionY) + std(shoulderX) * 0.5) / scale + std(motionRoll) / 20;
       // Talking naturally moves the head a little, so only large, sustained movement counts as fidgeting
       const steadiness = ramp(movement, 0.12, 0.9);
 

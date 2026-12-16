@@ -66,7 +66,9 @@ export const HistoryPage: React.FC = () => {
             {interviews.map((item) => (
               <div
                 key={item.id}
-                onClick={() => navigate(`/interview/${item.id}/report`)}
+                onClick={() =>
+                  navigate(item.status === 'IN_PROGRESS' ? `/interview/${item.id}` : `/interview/${item.id}/report`)
+                }
                 className="p-5 flex items-center justify-between hover:bg-slate-50/80 transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-4">
@@ -89,7 +91,11 @@ export const HistoryPage: React.FC = () => {
                 <div className="flex items-center gap-6">
                   <div className="text-right">
                     <div className="text-base font-extrabold text-[#FF6B00]">
-                      {item.overallScore ? `${item.overallScore}/100` : 'Completed'}
+                      {typeof item.overallScore === 'number'
+                        ? `${item.overallScore}/100`
+                        : item.status === 'IN_PROGRESS'
+                        ? 'Resume'
+                        : '—'}
                     </div>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">
                       {item.status}

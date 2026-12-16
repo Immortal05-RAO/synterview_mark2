@@ -78,6 +78,13 @@ def test_complete_interview_lifecycle(auth_headers):
     assert ans2_data["completed"] is True
     assert ans2_data["message"] == "Interview completed"
 
+    # The final score is saved on completion, before any report is opened, and includes the last answer
+    listed = client.get("/api/interviews", headers=auth_headers).json()["interviews"]
+    saved_score = next(i for i in listed if i["id"] == interview_id)["score"]
+    assert saved_score == round(
+        (ans1_data["evaluation"]["overallScore"] + ans2_data["evaluation"]["overallScore"]) / 2
+    )
+
     # 6. Fetch Final Report
     rep_resp = client.get(f"/api/interviews/{interview_id}/report", headers=auth_headers)
     assert rep_resp.status_code == 200

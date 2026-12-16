@@ -375,26 +375,42 @@ class FallbackProvider(AIProvider):
         matched_keywords = [w for w in q_words if w in ans_lower]
         keyword_match_ratio = len(matched_keywords) / max(1, len(q_words))
 
+        # "I don't know", a skip, or a few stray words is not an answer and must not earn a passing score.
+        # Only whole give-up phrases count ("pass by value" and "skip list" are real answers), and a hedged
+        # attempt such as "not sure, but ..." is still judged on what it says.
+        gave_up = re.search(
+            r"\b(i (really |honestly |actually )?(do not|don't|dont) (really )?know|no idea|no clue|not (really )?sure"
+            r"|(pass|skip) (on )?(this|that|the) (one|question))\b",
+            ans_lower.replace("’", "'"),
+        )
+        non_answer = word_count < 5 or (
+            word_count < 20 and gave_up is not None and re.search(r"\bbut\b", ans_lower) is None
+        )
+
         # Base scores calculated dynamically from length and relevance
-        if word_count < 10:
-            tech_base = 52 + int(keyword_match_ratio * 20)
-            clarity_base = 58
-            relevance_base = 55 + int(keyword_match_ratio * 30)
+        if non_answer:
+            tech_base = 10
+            clarity_base = 25
+            relevance_base = 10
+        elif word_count < 10:
+            tech_base = 30 + int(keyword_match_ratio * 20)
+            clarity_base = 45
+            relevance_base = 35 + int(keyword_match_ratio * 30)
         elif word_count < 30:
-            tech_base = 70 + int(keyword_match_ratio * 18)
-            clarity_base = 74
-            relevance_base = 72 + int(keyword_match_ratio * 20)
+            tech_base = 50 + int(keyword_match_ratio * 20)
+            clarity_base = 62
+            relevance_base = 55 + int(keyword_match_ratio * 25)
         elif word_count < 80:
-            tech_base = 80 + int(keyword_match_ratio * 15)
-            clarity_base = 82
-            relevance_base = 82 + int(keyword_match_ratio * 15)
+            tech_base = 66 + int(keyword_match_ratio * 20)
+            clarity_base = 76
+            relevance_base = 68 + int(keyword_match_ratio * 22)
         else:
-            tech_base = 85 + int(keyword_match_ratio * 12)
-            clarity_base = 86
-            relevance_base = 88 + int(keyword_match_ratio * 10)
+            tech_base = 74 + int(keyword_match_ratio * 18)
+            clarity_base = 82
+            relevance_base = 76 + int(keyword_match_ratio * 18)
 
         # Topic-specific evaluation check (e.g., database indexing)
-        if "index" in q_lower or "database" in q_lower:
+        if not non_answer and ("index" in q_lower or "database" in q_lower):
             has_indexing_concept = any(k in ans_lower for k in ["index", "b-tree", "hash", "structure", "lookup", "scan", "table", "speed", "fast"])
             if has_indexing_concept:
                 tech_base += 5
@@ -417,6 +433,10 @@ class FallbackProvider(AIProvider):
             elif wpm < 90 or wpm > 200:
                 conf_score -= 8
 
+        if non_answer:
+            comm_score = 30
+            conf_score = 20
+
         overall = int(round((tech_base + relevance_base + clarity_base + comm_score + conf_score) / 5.0))
 
         strengths = []
@@ -436,12 +456,16 @@ class FallbackProvider(AIProvider):
         if not improvements:
             improvements.append("Consider detailing edge cases or architectural impact under high load")
 
-        feedback_topic = question[:50].strip()
-        feedback = (
-            f"Your explanation addressed '{feedback_topic}...'. "
-            f"The candidate demonstrated good {role} baseline knowledge. "
-            "To maximize impact, ensure key architectural trade-offs are explicitly outlined."
-        )
+        if non_answer:
+            strengths = []
+            improvements = ["Attempt every question: talk through what you do know and how you would find out the rest"]
+            feedback = "This did not answer the question. Even a partial attempt that shows your reasoning scores far better."
+        elif word_count < 30:
+            feedback = "This answer was brief. Explain how it works, give a concrete example and mention a trade-off."
+        elif keyword_match_ratio < 0.2:
+            feedback = "You gave some detail, but tie it back to the wording of the question more directly."
+        else:
+            feedback = "You addressed the question with reasonable detail. Adding trade-offs and edge cases would make it stronger."
 
         return {
             "technicalScore": min(100, max(0, tech_base)),

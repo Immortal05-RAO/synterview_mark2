@@ -146,7 +146,12 @@ export const interviewsApi = {
 
   list: async (): Promise<{ success: boolean; interviews: InterviewConfig[] }> => {
     const res = await apiClient.get('/interviews');
-    return res.data;
+    // The list endpoint names the score `score`; the rest of the app reads `overallScore`
+    const interviews = (res.data.interviews ?? []).map((i: InterviewConfig & { score?: number | null }) => ({
+      ...i,
+      overallScore: i.overallScore ?? i.score ?? undefined,
+    }));
+    return { ...res.data, interviews };
   },
 
   getDetail: async (id: string): Promise<{ success: boolean; interview: InterviewConfig }> => {

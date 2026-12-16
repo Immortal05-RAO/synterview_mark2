@@ -1,10 +1,20 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Award, ArrowRight, Home } from 'lucide-react';
+import { interviewsApi } from '../api/interviews';
 
 export const InterviewCompletionPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [score, setScore] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    interviewsApi
+      .getReport(id)
+      .then((res) => setScore(res.report.overallScore))
+      .catch(() => setScore(null));
+  }, [id]);
 
   return (
     <div className="min-h-[80vh] flex flex-col items-center justify-center text-center p-6 space-y-6 animate-in fade-in zoom-in-95 duration-300">
@@ -24,14 +34,14 @@ export const InterviewCompletionPage: React.FC = () => {
           <Award className="w-7 h-7" />
         </div>
         <div className="text-left">
-          <div className="text-3xl font-extrabold text-[#FF6B00]">82 / 100</div>
-          <div className="text-xs font-semibold text-slate-400">Estimated Overall Performance</div>
+          <div className="text-3xl font-extrabold text-[#FF6B00]">{score ?? '--'} / 100</div>
+          <div className="text-xs font-semibold text-slate-400">Overall score</div>
         </div>
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md pt-2">
         <button
-          onClick={() => navigate(`/interview/${id || 'demo-session-id'}/report`)}
+          onClick={() => navigate(`/interview/${id}/report`)}
           className="w-full sm:w-auto bg-[#FF6B00] hover:bg-[#E56000] text-white font-bold py-3.5 px-6 rounded-xl shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99] text-xs"
         >
           <span>View Detailed Report</span>

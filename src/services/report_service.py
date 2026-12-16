@@ -2,7 +2,7 @@ import json
 from typing import Dict, Any, List
 from sqlalchemy.orm import Session
 
-from src.models.interview import Interview
+from src.models.interview import Interview, InterviewStatus
 from src.models.evaluation import Answer, SpeechMetrics, Evaluation
 
 
@@ -109,9 +109,10 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
     avg_conf = int(round(sum(conf_scores) / num_answers))
     avg_overall = int(round(sum(overall_scores) / num_answers))
 
-    # Update overall score on interview record
-    interview.overall_score = float(avg_overall)
-    db.commit()
+    # A half-finished interview must not count towards the candidate's averages
+    if interview.status == InterviewStatus.COMPLETED:
+        interview.overall_score = float(avg_overall)
+        db.commit()
 
     avg_wpm = round(total_words_sum / (total_duration_sum / 60.0), 2) if total_duration_sum > 0 else 0.0
     avg_filler_rate = round(total_fillers_sum / total_words_sum, 4) if total_words_sum > 0 else 0.0

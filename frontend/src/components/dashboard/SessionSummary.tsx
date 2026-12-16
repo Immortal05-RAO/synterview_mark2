@@ -14,25 +14,15 @@ interface SessionSummaryProps {
 export const SessionSummary: React.FC<SessionSummaryProps> = ({ metrics }) => {
   const navigate = useNavigate();
 
-  const defaultMetrics: MetricRow[] = [
-    { label: 'Problem Solving', value: 0 },
-    { label: 'Technical Depth', value: 0 },
-    { label: 'Clarity', value: 0 },
-    { label: 'Communication', value: 0 },
-    { label: 'Professionalism', value: 0 },
-    { label: 'Answer Structure', value: 0 },
-    { label: 'Confidence', value: 0 },
-  ];
-
-  const items = metrics || defaultMetrics;
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col justify-between h-[360px]">
       <div>
-        <h3 className="text-base font-bold text-slate-800 mb-4">Session Summary</h3>
+        <h3 className="text-base font-bold text-slate-800 mb-4">Latest Session</h3>
 
         <div className="space-y-3">
-          {items.map((m) => (
+          {!metrics && <p className="text-xs text-slate-500">Finish an interview to see your breakdown here.</p>}
+          {metrics?.map((m) => (
             <div key={m.label} className="space-y-1">
               <div className="flex justify-between text-xs font-medium text-slate-600">
                 <span>{m.label}</span>

@@ -7,12 +7,13 @@ FILLER_WORDS = {
     "er",
     "erm",
     "like",
-    "you know",
     "basically",
     "actually",
     "literally",
-    "so",
 }
+
+# Multi-word fillers cannot be found word by word
+FILLER_PHRASES = ("you know",)
 
 
 def clean_word(word: str) -> str:
@@ -56,6 +57,9 @@ def calculate_speech_metrics(transcript: str, segments: List[Dict[str, Any]] = N
             repeated_words += 1
 
     total_words = len(all_words)
+
+    spoken = " ".join(all_words)
+    filler_count += sum(len(re.findall(rf"\b{phrase}\b", spoken)) for phrase in FILLER_PHRASES)
 
     # Process segment timestamps if available
     previous_end = None

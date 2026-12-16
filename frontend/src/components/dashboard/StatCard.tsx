@@ -28,7 +28,7 @@ export const StatCard: React.FC<StatCardProps> = ({
           <span className="text-3xl font-extrabold text-slate-800">{value}</span>
           {maxScore && <span className="text-sm font-medium text-slate-400">/{maxScore}</span>}
         </div>
-        <p className="text-xs text-rose-500 font-medium flex items-center gap-1 pt-1">
+        <p className="text-xs text-slate-500 font-medium flex items-center gap-1 pt-1">
           <span>{subtext}</span>
         </p>
       </div>

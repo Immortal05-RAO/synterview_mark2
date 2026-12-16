@@ -122,6 +122,8 @@ export const useSpeechRecognition = (): UseSpeechRecognitionReturn => {
 
   useEffect(() => {
     return () => {
+      // Without this, onend restarts recognition after the page is left and the mic stays on
+      shouldBeListeningRef.current = false;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();

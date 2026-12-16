@@ -111,6 +111,14 @@ async def process_and_evaluate_answer(
         from datetime import datetime, timezone
         interview.completed_at = datetime.now(timezone.utc)
         completed = True
+        # Store the final score now so the dashboard has it even if the report is never opened
+        db.flush()  # sessions do not autoflush, and this last evaluation must be included
+        scores = [
+            row.overall_score
+            for row in db.query(Evaluation).join(Answer).filter(Answer.interview_id == interview.id).all()
+        ]
+        if scores:
+            interview.overall_score = float(round(sum(scores) / len(scores)))
     else:
         # Fetch next question
         sorted_qs = sorted(interview.questions, key=lambda q: q.order)

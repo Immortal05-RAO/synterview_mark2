@@ -100,6 +100,9 @@ async def start_interview(
     if not interview:
         raise APIException(status.HTTP_404_NOT_FOUND, "INTERVIEW_NOT_FOUND", "Interview not found")
 
+    if interview.status == InterviewStatus.COMPLETED:
+        raise APIException(status.HTTP_400_BAD_REQUEST, "INTERVIEW_COMPLETED", "Interview is already completed")
+
     # Generate questions if not already generated
     if not interview.questions:
         ai_provider = get_ai_provider()
@@ -126,18 +129,22 @@ async def start_interview(
 
         db.commit()
 
-    interview.status = InterviewStatus.IN_PROGRESS
-    interview.started_at = datetime.now(timezone.utc)
-    interview.current_question_index = 0
-    db.commit()
+    # Starting an interview that is already under way resumes it instead of wiping progress
+    if interview.status != InterviewStatus.IN_PROGRESS:
+        interview.status = InterviewStatus.IN_PROGRESS
+        interview.started_at = datetime.now(timezone.utc)
+        interview.current_question_index = 0
+        db.commit()
     db.refresh(interview)
 
-    first_question = sorted(interview.questions, key=lambda q: q.order)[0]
+    ordered = sorted(interview.questions, key=lambda q: q.order)
+    index = min(interview.current_question_index, len(ordered) - 1)
+    first_question = ordered[index]
 
     return StartInterviewResponse(
         success=True,
         interviewId=interview.id,
-        questionNumber=1,
+        questionNumber=index + 1,
         totalQuestions=len(interview.questions),
         question=QuestionOut(
             id=first_question.id,

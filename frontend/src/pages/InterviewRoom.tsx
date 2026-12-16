@@ -66,6 +66,8 @@ export const InterviewRoomPage: React.FC = () => {
 
   const phaseRef = useRef<Phase>('idle');
   const questionRef = useRef<Question | null>(null);
+  // Bumped on pause/leave so that work still in flight (mic opening, answer upload) is discarded
+  const turnTokenRef = useRef(0);
   const noSpeechRetriesRef = useRef(0);
   const [stage, setStageState] = useState<Stage>('warmup');
   const stageRef = useRef<Stage>('warmup');
@@ -211,21 +213,27 @@ export const InterviewRoomPage: React.FC = () => {
     const now = Date.now();
     turnRef.current = { start: now, lastActivity: now, lastText: '', speechMs: 0, noiseSum: 0, noiseCount: 0 };
 
+    const token = turnTokenRef.current;
     const granted = await startRecording();
+    if (token !== turnTokenRef.current) {
+      resetRecording();
+      return;
+    }
     if (!granted) {
       setPhase('paused');
       return;
     }
     startListening();
     setPhase('listening');
-  }, [resetTranscript, startRecording, startListening, setPhase]);
+  }, [resetTranscript, startRecording, resetRecording, startListening, setPhase]);
 
   // Speak after a short natural pause, then automatically start listening
   const sayThenListen = useCallback(
     (text: string, pauseMs = THINK_PAUSE_MS) => {
       setPhase('processing');
+      const token = turnTokenRef.current;
       window.setTimeout(() => {
-        if (phaseRef.current !== 'processing') return; // paused or left in the meantime
+        if (token !== turnTokenRef.current || phaseRef.current !== 'processing') return; // paused or left
         setPhase('speaking');
         speak(text, () => {
           if (phaseRef.current === 'speaking') beginListening();
@@ -268,6 +276,7 @@ export const InterviewRoomPage: React.FC = () => {
       if (!id || !question) return;
 
       setPhase('processing');
+      const token = turnTokenRef.current;
       try {
         const res = await interviewsApi.submitAnswer(id, {
           questionId: question.id,
@@ -276,6 +285,7 @@ export const InterviewRoomPage: React.FC = () => {
           durationSeconds: payload.seconds,
         });
 
+        if (token !== turnTokenRef.current) return; // left the interview while this was uploading
         noSpeechRetriesRef.current = 0;
         setLatestEvaluation(res.evaluation);
         if (res.speechMetrics) setLatestSpeechMetrics(res.speechMetrics);
@@ -294,6 +304,7 @@ export const InterviewRoomPage: React.FC = () => {
           askQuestion(res.nextQuestion, buildAcknowledgement(res.evaluation.overallScore, isLast));
         }
       } catch (err) {
+        if (token !== turnTokenRef.current) return;
         const { code, message } = getApiError(err);
         resetRecording();
         if (code === 'NO_SPEECH_DETECTED') {
@@ -307,6 +318,17 @@ export const InterviewRoomPage: React.FC = () => {
     [id, questionNumber, totalQuestions, resetRecording, resetTranscript, sayThenListen, askQuestion, handleNoSpeech, setPhase, setStage, recordBodyLanguage]
   );
 
+  const sayGoodbye = useCallback(
+    (candidateReply: string) => {
+      setPhase('speaking');
+      speak(buildClosingReply(candidateReply), () => {
+        setPhase('finished');
+        if (id) navigate(`/interview/${id}/complete`);
+      });
+    },
+    [id, navigate, speak, setPhase]
+  );
+
   // Called when the silence monitor decides the candidate has finished speaking
   const finishAnswer = useCallback(async () => {
     if (phaseRef.current !== 'listening') return;
@@ -315,7 +337,9 @@ export const InterviewRoomPage: React.FC = () => {
     const spoken = combinedRef.current.trim();
     const seconds = Math.max(1, Math.round((Date.now() - turnRef.current.start) / 1000));
     stopListening();
+    const token = turnTokenRef.current;
     const blob = await stopRecording();
+    if (token !== turnTokenRef.current) return;
 
     // Small talk at the start and end is part of the conversation but is not scored
     if (stageRef.current === 'warmup') {
@@ -326,11 +350,7 @@ export const InterviewRoomPage: React.FC = () => {
     }
     if (stageRef.current === 'closing') {
       resetRecording();
-      setPhase('speaking');
-      speak(buildClosingReply(spoken), () => {
-        setPhase('finished');
-        if (id) navigate(`/interview/${id}/complete`);
-      });
+      sayGoodbye(spoken);
       return;
     }
 
@@ -359,9 +379,7 @@ export const InterviewRoomPage: React.FC = () => {
       seconds: answerSecondsRef.current,
     });
   }, [
-    id,
-    navigate,
-    speak,
+    sayGoodbye,
     totalQuestions,
     stopListening,
     stopRecording,
@@ -446,10 +464,19 @@ export const InterviewRoomPage: React.FC = () => {
   };
 
   const stopEverything = useCallback(() => {
+    turnTokenRef.current += 1;
     cancelTts();
     stopListening();
     resetRecording();
   }, [cancelTts, stopListening, resetRecording]);
+
+  // Leaving by any route (back button, sidebar) must not let the interviewer carry on in the background
+  useEffect(
+    () => () => {
+      turnTokenRef.current += 1;
+    },
+    []
+  );
 
   const handleTogglePause = () => {
     if (phase === 'paused') {
@@ -471,7 +498,22 @@ export const InterviewRoomPage: React.FC = () => {
   const handleTextAnswerSubmit = async (text: string) => {
     if (phase === 'processing' || phase === 'finished') return;
     stopEverything();
-    await submitTurn({ answer: text, seconds: Math.max(1, Math.round(text.split(/\s+/).length / 2.5)) });
+    // Typed small talk is handled like spoken small talk: it is never scored as an answer
+    if (stageRef.current === 'warmup') {
+      const first = questionRef.current;
+      if (first) askQuestion(first, buildWarmupReply(text, totalQuestions));
+      return;
+    }
+    if (stageRef.current === 'closing') {
+      sayGoodbye(text);
+      return;
+    }
+    // Keep anything already said before a follow-up question
+    const typedSeconds = Math.max(1, Math.round(text.split(/\s+/).length / 2.5));
+    await submitTurn({
+      answer: [...answerPartsRef.current, text].join(' '),
+      seconds: answerSecondsRef.current + typedSeconds,
+    });
   };
 
   const leave = () => {

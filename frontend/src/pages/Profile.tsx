@@ -1,11 +1,27 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { interviewsApi } from '../api/interviews';
+import type { InterviewConfig } from '../api/interviews';
+import { buildTrend } from '../utils/trend';
 
 export const ProfilePage: React.FC = () => {
   const { user } = useAuth();
   const userName = user?.name || 'User';
-  const userEmail = user?.email || 'shashwat@synterview.ai';
+  const userEmail = user?.email || '';
+  const [interviews, setInterviews] = useState<InterviewConfig[]>([]);
+
+  useEffect(() => {
+    interviewsApi
+      .list()
+      .then((res) => setInterviews(res.interviews))
+      .catch(() => setInterviews([]));
+  }, []);
+
+  const completed = interviews.filter((i) => i.status === 'COMPLETED').length;
+  const scores = buildTrend(interviews).map((t) => t.overall);
+  const average = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const highest = scores.length ? Math.max(...scores) : null;
 
   return (
     <div className="space-y-6 max-w-3xl animate-in fade-in duration-300">
@@ -35,15 +51,15 @@ export const ProfilePage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-center">
           <span className="text-xs font-semibold text-slate-400 block">Total Completed</span>
-          <span className="text-3xl font-extrabold text-[#FF6B00]">4</span>
+          <span className="text-3xl font-extrabold text-[#FF6B00]">{completed}</span>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-center">
           <span className="text-xs font-semibold text-slate-400 block">Average Score</span>
-          <span className="text-3xl font-extrabold text-slate-800">82/100</span>
+          <span className="text-3xl font-extrabold text-slate-800">{average === null ? '—' : `${average}/100`}</span>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-center">
           <span className="text-xs font-semibold text-slate-400 block">Highest Score</span>
-          <span className="text-3xl font-extrabold text-emerald-600">88/100</span>
+          <span className="text-3xl font-extrabold text-emerald-600">{highest === null ? '—' : `${highest}/100`}</span>
         </div>
       </div>
     </div>
