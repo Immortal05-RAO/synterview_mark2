@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { apiClient } from '../api/client';
+import type { VoicePlayer } from '../avatar/createInterviewer';
 
 export type VoiceGender = 'female' | 'male';
 export type VoiceAccent = 'us' | 'indian';
@@ -17,6 +18,8 @@ export interface UseTextToSpeechReturn {
   voiceName: string | null;
   /** 0-1 loudness of the interviewer's voice while speaking, for lip sync; null when unknown */
   speechLevel: number | null;
+  /** Lets the 3D interviewer play the neural voice itself, so its lips match */
+  setVoicePlayer: (player: VoicePlayer | null) => void;
 }
 
 const UNSUPPORTED_MESSAGE = "Voice playback isn't available in this browser. You can continue using the text question.";
@@ -89,6 +92,7 @@ export const useTextToSpeech = (): UseTextToSpeechReturn => {
   const stopAudioRef = useRef<() => void>(() => {});
   const audioCacheRef = useRef<Map<string, Blob>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const voicePlayerRef = useRef<VoicePlayer | null>(null);
   const [speechLevel, setSpeechLevel] = useState<number | null>(null);
   const genderRef = useRef<VoiceGender>(voiceGender);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
@@ -220,6 +224,10 @@ export const useTextToSpeech = (): UseTextToSpeechReturn => {
     }
   }, []);
 
+  const setVoicePlayer = useCallback((player: VoicePlayer | null) => {
+    voicePlayerRef.current = player;
+  }, []);
+
   // Natural neural voice from the server; falls back to the browser's built-in voice if unavailable
   const speak = useCallback(
     (text: string, onEnd?: () => void) => {
@@ -242,65 +250,91 @@ export const useTextToSpeech = (): UseTextToSpeechReturn => {
           return;
         }
 
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        let raf = 0;
-        let done = false;
+        const playWithElement = () => {
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          let raf = 0;
+          let done = false;
 
-        const stop = () => {
-          cancelAnimationFrame(raf);
-          audio.pause();
-          URL.revokeObjectURL(url);
-          setIsSpeaking(false);
-          setSpeechLevel(null);
-        };
-        stopAudioRef.current = stop;
-
-        const finish = (completed: boolean) => {
-          if (done) return;
-          done = true;
-          stop();
-          stopAudioRef.current = () => {};
-          if (completed && playbackRef.current === myPlayback) onEnd?.();
-        };
-
-        // Drive the mouth from the real audio loudness
-        try {
-          const ctx = audioCtxRef.current ?? new AudioContext();
-          audioCtxRef.current = ctx;
-          const source = ctx.createMediaElementSource(audio);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 256;
-          source.connect(analyser);
-          analyser.connect(ctx.destination);
-          const data = new Uint8Array(analyser.frequencyBinCount);
-          let last = 0;
-          const tick = (now: number) => {
-            raf = requestAnimationFrame(tick);
-            if (now - last < 50) return;
-            last = now;
-            analyser.getByteFrequencyData(data);
-            let sum = 0;
-            for (let i = 0; i < 40; i++) sum += data[i];
-            setSpeechLevel(Math.min(1, sum / 40 / 140));
+          const stop = () => {
+            cancelAnimationFrame(raf);
+            audio.pause();
+            URL.revokeObjectURL(url);
+            setIsSpeaking(false);
+            setSpeechLevel(null);
           };
-          raf = requestAnimationFrame(tick);
-        } catch {
-          // Lip sync falls back to the random mouth movement; audio still plays
-        }
+          stopAudioRef.current = stop;
 
-        audio.onplay = () => setIsSpeaking(true);
-        audio.onended = () => finish(true);
-        audio.onerror = () => {
-          if (playbackRef.current !== myPlayback) return;
-          finish(false);
-          speakWithBrowser(cleanText, onEnd);
+          const finish = (completed: boolean) => {
+            if (done) return;
+            done = true;
+            stop();
+            stopAudioRef.current = () => {};
+            if (completed && playbackRef.current === myPlayback) onEnd?.();
+          };
+
+          // Drive the mouth from the real audio loudness
+          try {
+            const ctx = audioCtxRef.current ?? new AudioContext();
+            audioCtxRef.current = ctx;
+            const source = ctx.createMediaElementSource(audio);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            source.connect(analyser);
+            analyser.connect(ctx.destination);
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            let last = 0;
+            const tick = (now: number) => {
+              raf = requestAnimationFrame(tick);
+              if (now - last < 50) return;
+              last = now;
+              analyser.getByteFrequencyData(data);
+              let sum = 0;
+              for (let i = 0; i < 40; i++) sum += data[i];
+              setSpeechLevel(Math.min(1, sum / 40 / 140));
+            };
+            raf = requestAnimationFrame(tick);
+          } catch {
+            // Lip sync falls back to the random mouth movement; audio still plays
+          }
+
+          audio.onplay = () => setIsSpeaking(true);
+          audio.onended = () => finish(true);
+          audio.onerror = () => {
+            if (playbackRef.current !== myPlayback) return;
+            finish(false);
+            speakWithBrowser(cleanText, onEnd);
+          };
+          audio.play().catch(() => {
+            if (playbackRef.current !== myPlayback) return;
+            finish(false);
+            speakWithBrowser(cleanText, onEnd);
+          });
         };
-        audio.play().catch(() => {
-          if (playbackRef.current !== myPlayback) return;
-          finish(false);
-          speakWithBrowser(cleanText, onEnd);
-        });
+
+        const player = voicePlayerRef.current;
+        if (!player) {
+          playWithElement();
+          return;
+        }
+        stopAudioRef.current = () => {
+          player.stop();
+          setIsSpeaking(false);
+        };
+        setIsSpeaking(true);
+        blob
+          .arrayBuffer()
+          .then((data) => (playbackRef.current === myPlayback ? player.play(data) : false))
+          .then((completed) => {
+            if (playbackRef.current !== myPlayback) return;
+            stopAudioRef.current = () => {};
+            setIsSpeaking(false);
+            if (completed) onEnd?.();
+          })
+          .catch(() => {
+            // The character could not play it, or was replaced mid-sentence
+            if (playbackRef.current === myPlayback) playWithElement();
+          });
       });
     },
     [fetchNeuralAudio, speakWithBrowser]
@@ -319,5 +353,5 @@ export const useTextToSpeech = (): UseTextToSpeechReturn => {
 
   const voiceName = pickVoice(voices, voiceGender)?.name ?? null;
 
-  return { speak, cancel, isSpeaking, isSupported, error, voiceGender, setVoiceGender, accent, setAccent, voiceName, speechLevel };
+  return { speak, cancel, isSpeaking, isSupported, error, voiceGender, setVoiceGender, accent, setAccent, voiceName, speechLevel, setVoicePlayer };
 };

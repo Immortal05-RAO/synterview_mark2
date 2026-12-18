@@ -1,6 +1,7 @@
 import React from 'react';
 import { Mic, MicOff, Video, VideoOff, Volume2, Keyboard, PhoneOff, Pause, Play } from 'lucide-react';
-import { InterviewerAvatar } from './InterviewerAvatar';
+import { Interviewer3D } from './Interviewer3D';
+import type { Activity, VoicePlayer } from '../../avatar/createInterviewer';
 import { VoiceSelector } from './VoiceSelector';
 import type { VoiceAccent, VoiceGender } from '../../hooks/useTextToSpeech';
 import { interviewerName } from '../../utils/interviewer';
@@ -17,6 +18,7 @@ interface VideoCallStageProps {
   accent: VoiceAccent;
   onAccentChange: (accent: VoiceAccent) => void;
   speechLevel?: number | null;
+  onVoicePlayerReady: (player: VoicePlayer | null) => void;
 
   status: 'Listening' | 'Thinking' | 'Speaking' | 'Ready';
   isSpeaking: boolean;
@@ -51,6 +53,7 @@ export const VideoCallStage: React.FC<VideoCallStageProps> = ({
   accent,
   onAccentChange,
   speechLevel = null,
+  onVoicePlayerReady,
   status,
   isSpeaking,
   isListening,
@@ -70,6 +73,13 @@ export const VideoCallStage: React.FC<VideoCallStageProps> = ({
 }) => {
   const name = interviewerName(voiceGender, accent);
   const shownStatus = isSpeaking ? 'Speaking' : status;
+  const activity: Activity = isSpeaking
+    ? 'speaking'
+    : status === 'Listening'
+    ? 'listening'
+    : status === 'Thinking'
+    ? 'thinking'
+    : 'idle';
   const mins = Math.floor(recordingSeconds / 60);
   const secs = String(recordingSeconds % 60).padStart(2, '0');
 
@@ -78,7 +88,13 @@ export const VideoCallStage: React.FC<VideoCallStageProps> = ({
       {/* The call window: the interviewer fills the frame, you sit in the corner like a real video call */}
       <div className="relative flex-1 min-h-[320px] rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
         <div className="absolute inset-0">
-          <InterviewerAvatar gender={voiceGender} isSpeaking={isSpeaking} isListening={isListening} mouthLevel={speechLevel} />
+          <Interviewer3D
+            name={name}
+            gender={voiceGender}
+            activity={activity}
+            mouthLevel={speechLevel}
+            onPlayerReady={onVoicePlayerReady}
+          />
         </div>
 
         {/* Name tag */}
@@ -101,7 +117,7 @@ export const VideoCallStage: React.FC<VideoCallStageProps> = ({
         </div>
 
         {/* Self view */}
-        <div className="absolute right-3 bottom-[7.5rem] w-40 sm:w-52 aspect-video rounded-lg overflow-hidden bg-slate-800 border-2 border-white/80 shadow-lg">
+        <div className="absolute right-3 bottom-[7.5rem] w-24 sm:w-52 aspect-video rounded-lg overflow-hidden bg-slate-800 border-2 border-white/80 shadow-lg">
           {cameraOn ? (
             <video
               ref={videoRef}

@@ -93,7 +93,7 @@ export const InterviewRoomPage: React.FC = () => {
     setPhaseState(next);
   }, []);
 
-  const { speak, cancel: cancelTts, isSpeaking, error: ttsError, voiceGender, setVoiceGender, accent, setAccent, speechLevel } =
+  const { speak, cancel: cancelTts, isSpeaking, error: ttsError, voiceGender, setVoiceGender, accent, setAccent, speechLevel, setVoicePlayer } =
     useTextToSpeech();
 
   const {
@@ -599,6 +599,7 @@ export const InterviewRoomPage: React.FC = () => {
             accent={accent}
             onAccentChange={setAccent}
             speechLevel={speechLevel}
+            onVoicePlayerReady={setVoicePlayer}
             status={aiStatus}
             isSpeaking={isSpeaking}
             isListening={phase === 'listening'}
