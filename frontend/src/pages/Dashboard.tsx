@@ -4,14 +4,12 @@ import { Plus, Mic, Award, MessageSquare, Code2 } from 'lucide-react';
 import { StatCard } from '../components/dashboard/StatCard';
 import { PerformanceChart } from '../components/dashboard/PerformanceChart';
 import { SessionSummary } from '../components/dashboard/SessionSummary';
-import { useAuth } from '../context/AuthContext';
 import { interviewsApi } from '../api/interviews';
 import type { InterviewConfig } from '../api/interviews';
 import { buildTrend } from '../utils/trend';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [interviews, setInterviews] = useState<InterviewConfig[]>([]);
 
   const [latestMetrics, setLatestMetrics] = useState<{ label: string; value: number }[]>();
@@ -50,7 +48,6 @@ export const DashboardPage: React.FC = () => {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = user?.name ? user.name.split(' ')[0] : 'there';
   const totalCompleted = interviews.filter((i) => i.status === 'COMPLETED').length;
 
   const inProgress = interviews.filter((i) => i.status === 'IN_PROGRESS').length;
@@ -67,7 +64,7 @@ export const DashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-800 tracking-tight">
-            {greeting}, {firstName} 👋
+            {greeting} 👋
           </h2>
           <p className="text-xs font-medium text-slate-500 mt-1">
             You have completed {totalCompleted} practice session{totalCompleted === 1 ? '' : 's'} so far.

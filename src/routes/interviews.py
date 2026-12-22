@@ -28,7 +28,7 @@ from src.schemas.interview import (
     IdealAnswerResponse
 )
 from src.schemas.report import ReportResponse, ReportData
-from src.services.auth_service import get_current_user
+from src.services.visitor_service import get_visitor
 from src.services.ai_service import get_ai_provider
 from src.services.speech_provider import get_speech_provider
 from src.services.evaluation_service import process_and_evaluate_answer
@@ -52,7 +52,7 @@ router = APIRouter(prefix="/api/interviews", tags=["Interviews"])
 @router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_interview(
     data: InterviewCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = Interview(
@@ -89,7 +89,7 @@ def create_interview(
 @router.post("/{interview_id}/start", response_model=StartInterviewResponse)
 async def start_interview(
     interview_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -158,7 +158,7 @@ async def start_interview(
 @router.get("/{interview_id}/current", response_model=CurrentQuestionResponse)
 def get_current_question(
     interview_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -197,7 +197,7 @@ def get_current_question(
 async def submit_answer(
     interview_id: str,
     request: Request,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -325,7 +325,7 @@ async def submit_answer(
 @router.get("/{interview_id}/report", response_model=ReportResponse)
 def get_interview_report(
     interview_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -345,7 +345,7 @@ def get_interview_report(
 
 @router.get("", response_model=InterviewListResponse)
 def list_interviews(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interviews = (
@@ -373,7 +373,7 @@ def list_interviews(
 @router.get("/{interview_id}", response_model=InterviewCreateResponse)
 def get_interview_detail(
     interview_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -404,7 +404,7 @@ def get_interview_detail(
 @router.delete("/{interview_id}")
 def delete_interview(
     interview_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -425,7 +425,7 @@ def delete_interview(
 async def get_question_hint(
     interview_id: str,
     payload: HintRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(
@@ -472,7 +472,7 @@ async def get_question_hint(
 async def get_question_ideal_answer(
     interview_id: str,
     payload: IdealAnswerRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_visitor),
     db: Session = Depends(get_db)
 ):
     interview = db.query(Interview).filter(

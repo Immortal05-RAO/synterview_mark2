@@ -7,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.config import settings
 from src.database import init_db
-from src.routes import auth_router, interviews_router, health_router, tts_router
+from src.routes import interviews_router, health_router, tts_router
 from src.middleware import (
     APIException,
     api_exception_handler,
@@ -53,7 +53,7 @@ else:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allow_origins,
-    # Auth uses Bearer tokens (no cookies), so credentials are only needed for explicit origins
+    # No cookies are used, so credentials are only needed for explicit origins
     allow_credentials="*" not in origins,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -67,7 +67,6 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Register Routers
 app.include_router(health_router)
-app.include_router(auth_router)
 app.include_router(interviews_router)
 app.include_router(tts_router)
 

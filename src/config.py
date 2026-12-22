@@ -9,9 +9,6 @@ logger = logging.getLogger("synterview")
 # The ElevenLabs SDK reads ELEVENLABS_API_KEY straight from the environment
 load_dotenv(".env")
 
-DEFAULT_JWT_SECRET = "synterview-super-secret-jwt-key-2026-demo"
-DEFAULT_JWT_REFRESH_SECRET = "synterview-super-secret-refresh-key-2026-demo"
-
 
 class Settings(BaseSettings):
     # ENVIRONMENT is canonical; NODE_ENV is accepted for backwards compatibility
@@ -21,11 +18,6 @@ class Settings(BaseSettings):
     )
     PORT: int = 5000
     DATABASE_URL: str = "sqlite:///./synterview.db"
-
-    JWT_SECRET: str = DEFAULT_JWT_SECRET
-    JWT_REFRESH_SECRET: str = DEFAULT_JWT_REFRESH_SECRET
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     AI_PROVIDER: str = "fallback"  # gemini, openai, fallback
     AI_MODEL: str = "gemini-2.5-flash"
@@ -68,19 +60,8 @@ class Settings(BaseSettings):
         return self.AI_API_KEY if self.AI_PROVIDER.lower() == "openai" else ""
 
     def validate_for_runtime(self) -> None:
-        """Refuse to boot in production with insecure defaults."""
-        if self.is_production:
-            problems = []
-            if self.JWT_SECRET == DEFAULT_JWT_SECRET or self.JWT_REFRESH_SECRET == DEFAULT_JWT_REFRESH_SECRET:
-                problems.append("JWT_SECRET and JWT_REFRESH_SECRET must be changed from the demo defaults")
-            if self.JWT_SECRET == self.JWT_REFRESH_SECRET:
-                problems.append("JWT_SECRET and JWT_REFRESH_SECRET must differ")
-            if problems:
-                raise RuntimeError("Insecure production configuration: " + "; ".join(problems))
-            if self.CORS_ORIGIN.strip() == "*":
-                logger.warning("CORS_ORIGIN is '*' in production; set it to your frontend origin(s).")
-        elif self.JWT_SECRET == DEFAULT_JWT_SECRET:
-            logger.warning("Using the default demo JWT secrets. Do not deploy like this.")
+        if self.is_production and self.CORS_ORIGIN.strip() == "*":
+            logger.warning("CORS_ORIGIN is '*' in production; set it to your frontend origin(s).")
 
 
 settings = Settings()

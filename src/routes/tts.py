@@ -1,8 +1,6 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, Field
 
-from src.models.user import User
-from src.services.auth_service import get_current_user
 from src.services.tts_service import synthesize, MAX_CHARS
 
 router = APIRouter(prefix="/api/tts", tags=["Speech"])
@@ -15,7 +13,7 @@ class TTSRequest(BaseModel):
 
 
 @router.post("")
-async def text_to_speech(payload: TTSRequest, current_user: User = Depends(get_current_user)):
+async def text_to_speech(payload: TTSRequest):
     audio = await synthesize(payload.text, payload.gender, payload.accent)
     if not audio:
         # 204 tells the client to use the browser's own voice instead

@@ -13,7 +13,6 @@ import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import { useBodyLanguage } from '../hooks/useBodyLanguage';
 import type { BodySummary } from '../hooks/useBodyLanguage';
 import { saveBodyLanguage } from '../utils/bodyLanguageStore';
-import { useAuth } from '../context/AuthContext';
 import { interviewsApi } from '../api/interviews';
 import type { Question, Evaluation, SpeechMetrics } from '../api/interviews';
 import { getApiError } from '../utils/apiError';
@@ -46,7 +45,6 @@ const MAX_NO_SPEECH_RETRIES = 2;
 export const InterviewRoomPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
 
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [questionNumber, setQuestionNumber] = useState(1);
@@ -458,7 +456,7 @@ export const InterviewRoomPage: React.FC = () => {
     if (!currentQuestion) return;
     setStage('warmup');
     setPhase('speaking');
-    speak(buildGreeting(interviewerName(voiceGender, accent), user?.name || '', roleTitle), () => {
+    speak(buildGreeting(interviewerName(voiceGender, accent), roleTitle), () => {
       if (phaseRef.current === 'speaking') beginListening();
     });
   };
@@ -589,7 +587,6 @@ export const InterviewRoomPage: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-10 gap-5 p-5 overflow-y-auto lg:overflow-hidden">
         <div className="lg:col-span-7 lg:min-h-0 lg:h-full">
           <VideoCallStage
-            candidateName={user?.name || 'Candidate'}
             videoRef={videoRef}
             cameraOn={cameraOn}
             onToggleCamera={() => setCameraOn((on) => !on)}

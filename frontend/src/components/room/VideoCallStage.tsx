@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mic, MicOff, Video, VideoOff, Volume2, Keyboard, PhoneOff, Pause, Play } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, Volume2, Keyboard, PhoneOff, Pause, Play, User } from 'lucide-react';
 import { Interviewer3D } from './Interviewer3D';
 import type { Activity, VoicePlayer } from '../../avatar/createInterviewer';
 import { VoiceSelector } from './VoiceSelector';
@@ -7,7 +7,6 @@ import type { VoiceAccent, VoiceGender } from '../../hooks/useTextToSpeech';
 import { interviewerName } from '../../utils/interviewer';
 
 interface VideoCallStageProps {
-  candidateName: string;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraOn: boolean;
   onToggleCamera: () => void;
@@ -43,7 +42,6 @@ const controlButton =
   'flex items-center gap-2 px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors border';
 
 export const VideoCallStage: React.FC<VideoCallStageProps> = ({
-  candidateName,
   videoRef,
   cameraOn,
   onToggleCamera,
@@ -129,7 +127,7 @@ export const VideoCallStage: React.FC<VideoCallStageProps> = ({
           ) : (
             <div className="w-full h-full flex items-center justify-center">
               <div className="w-12 h-12 rounded-full bg-slate-600 text-white font-semibold text-xl flex items-center justify-center">
-                {candidateName.charAt(0).toUpperCase()}
+                <User className="w-6 h-6" />
               </div>
             </div>
           )}

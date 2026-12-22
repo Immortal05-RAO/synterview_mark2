@@ -7,15 +7,8 @@ client = TestClient(app)
 
 
 def test_audio_upload_and_speech_metrics():
-    # 1. Register candidate
-    email = f"audio_tester_{uuid.uuid4().hex[:8]}@synterview.ai"
-    reg_resp = client.post("/api/auth/register", json={
-        "name": "Audio Candidate",
-        "email": email,
-        "password": "Password123!"
-    })
-    token = reg_resp.json()["accessToken"]
-    headers = {"Authorization": f"Bearer {token}"}
+    # 1. A browser with no account
+    headers = {"X-Client-Id": str(uuid.uuid4())}
 
     # 2. Create Interview
     c_resp = client.post("/api/interviews", headers=headers, json={
@@ -50,11 +43,7 @@ def test_audio_upload_and_speech_metrics():
 
 
 def test_audio_without_any_text_is_rejected_with_clear_error():
-    email = f"nospeech_{uuid.uuid4().hex[:8]}@synterview.ai"
-    token = client.post("/api/auth/register", json={
-        "name": "No Speech", "email": email, "password": "Password123!"
-    }).json()["accessToken"]
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"X-Client-Id": str(uuid.uuid4())}
 
     interview_id = client.post("/api/interviews", headers=headers, json={
         "role": "Software Engineer", "experience": "Fresher", "difficulty": "Easy",
@@ -73,11 +62,7 @@ def test_audio_without_any_text_is_rejected_with_clear_error():
 
 
 def test_browser_transcript_is_used_when_server_stt_is_unavailable():
-    email = f"browserstt_{uuid.uuid4().hex[:8]}@synterview.ai"
-    token = client.post("/api/auth/register", json={
-        "name": "Browser STT", "email": email, "password": "Password123!"
-    }).json()["accessToken"]
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"X-Client-Id": str(uuid.uuid4())}
 
     interview_id = client.post("/api/interviews", headers=headers, json={
         "role": "Software Engineer", "experience": "Fresher", "difficulty": "Easy",

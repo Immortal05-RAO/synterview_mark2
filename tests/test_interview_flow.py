@@ -9,15 +9,7 @@ client = TestClient(app)
 
 @pytest.fixture
 def auth_headers():
-    unique_email = f"candidate_{uuid.uuid4().hex[:8]}@synterview.ai"
-    password = "InterviewPassword123!"
-    reg_resp = client.post("/api/auth/register", json={
-        "name": "Interview Tester",
-        "email": unique_email,
-        "password": password
-    })
-    token = reg_resp.json()["accessToken"]
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-Client-Id": str(uuid.uuid4())}
 
 
 def test_complete_interview_lifecycle(auth_headers):

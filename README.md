@@ -2,7 +2,7 @@
 
 Synterview is an AI-powered mock interview platform that conducts automated technical and behavioral interviews, transcribes candidate audio answers via Cloud Speech-to-Text, calculates speech metrics (words per minute, filler word rates, pauses), evaluates answers using AI LLM models, and generates final performance report summaries.
 
-This repository contains the **100% Cloud-Ready REST API Backend** built with **FastAPI**, **SQLAlchemy**, **Pydantic**, and **JWT Authentication**.
+This repository contains the **100% Cloud-Ready REST API Backend** built with **FastAPI**, **SQLAlchemy**, **Pydantic**. There are no accounts or logins.
 
 > **Cloud Architecture Note:** The backend has zero dependencies on local GPUs, PyTorch model downloads, CUDA, or local Whisper installations. It runs on standard CPU containers (e.g. Render, Docker) and connects to cloud APIs for Speech-to-Text and AI evaluation.
 
@@ -57,9 +57,6 @@ ENVIRONMENT=development
 PORT=5000
 DATABASE_URL=sqlite:///./synterview.db
 
-JWT_SECRET=change-me
-JWT_REFRESH_SECRET=change-me-too
-
 # AI Provider: openai, gemini, or fallback
 AI_PROVIDER=openai
 AI_MODEL=gpt-4o-mini
@@ -106,8 +103,6 @@ docker run -p 5000:5000 -e PORT=5000 --env-file .env synterview-backend
    - `ENVIRONMENT=production`
    - `PORT` is injected by Render automatically; do not hard-code it
    - `DATABASE_URL` = PostgreSQL connection URL (e.g., `postgresql://user:pass@host:5432/dbname`)
-   - `JWT_SECRET` = your secret
-   - `JWT_REFRESH_SECRET` = your secret
    - `AI_PROVIDER` = `openai` or `gemini` or `fallback`
    - `AI_API_KEY` = your API key
    - `CORS_ORIGIN` = your frontend URL (e.g. `https://your-app.vercel.app`)
@@ -127,12 +122,8 @@ docker run -p 5000:5000 -e PORT=5000 --env-file .env synterview-backend
 - `GET /api/health`
   Returns service operational status and database connection health.
 
-### 2. Authentication
-- `POST /api/auth/register` — Register new candidate user
-- `POST /api/auth/login` — Authenticate and receive `accessToken` & `refreshToken`
-- `POST /api/auth/refresh` — Refresh access token
-- `POST /api/auth/logout` — Invalidate user session
-- `GET /api/auth/me` — Retrieve active authenticated candidate profile
+### 2. Identifying the browser
+There is no login. Every `/api/interviews` request carries an `X-Client-Id` header: a random ID (16-64 letters, digits or dashes) that the frontend generates once and keeps in the browser. Each ID sees only its own interviews.
 
 ### 3. Interview Lifecycle
 - `POST /api/interviews` — Create a new interview session
@@ -149,7 +140,7 @@ docker run -p 5000:5000 -e PORT=5000 --env-file .env synterview-backend
 - `GET /api/interviews/{id}/current` — Get active question (hides future questions)
 - `POST /api/interviews/{id}/answer` — Submit answer (Text JSON or Multipart Audio File)
 - `GET /api/interviews/{id}/report` — Retrieve aggregated performance report
-- `GET /api/interviews` — List candidate's past interview sessions
+- `GET /api/interviews` — List this browser's past interview sessions
 - `GET /api/interviews/{id}` — Get interview configuration details
 - `DELETE /api/interviews/{id}` — Delete an interview session
 
@@ -158,7 +149,7 @@ docker run -p 5000:5000 -e PORT=5000 --env-file .env synterview-backend
 ## 🔄 End-to-End Demo Sequence
 
 ```text
-Register Candidate -> Login -> Create Interview -> Start Interview -> Receive Question 1 ->
+Create Interview -> Start Interview -> Receive Question 1 ->
 Submit Answer (Text or Audio) -> Receive Answer Evaluation & Speech Metrics -> Receive Question 2 ->
 Submit Answer 2 -> ... -> Final Question -> Complete Interview -> Fetch Final Report
 ```
@@ -168,8 +159,7 @@ If external AI API keys are omitted or external services fail, Synterview automa
 ---
 
 ## 🛡️ Security & Privacy
-- Passwords hashed using `bcrypt` (72-byte salt truncated utf-8); refresh tokens are stored SHA-256 hashed.
-- In `ENVIRONMENT=production` the server refuses to start with the default demo JWT secrets.
+- There are no accounts or passwords. Anyone who can reach the site can use it, including the paid AI and voice APIs.
+- Interview history is tied to one browser; clearing its site data loses access to it.
 - Without a real STT engine, audio yields an empty transcript (a canned one is only used when `DEMO_MODE=true`).
-- Access tokens valid for 15 minutes; Refresh tokens valid for 7 days.
 - Temporary audio uploads (limited by `MAX_UPLOAD_MB`) processed and unlinked from filesystem immediately after transcription.

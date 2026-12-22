@@ -6,29 +6,22 @@ import {
   PlusCircle,
   History,
   TrendingUp,
-  User as UserIcon,
   Settings,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
 
 export const Sidebar: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
-  const { user } = useAuth();
 
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'New Interview', path: '/interview/new', icon: PlusCircle, isNew: true },
     { label: 'Interview History', path: '/history', icon: History },
     { label: 'Progress', path: '/progress', icon: TrendingUp },
-    { label: 'Profile', path: '/profile', icon: UserIcon },
     { label: 'Settings', path: '/settings', icon: Settings },
   ];
-
-  const userName = user?.name || 'User';
-  const userInitial = userName.charAt(0).toUpperCase();
 
   return (
     <aside
@@ -81,24 +74,8 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Profile & Collapse */}
-      <div className="p-3 border-t border-slate-200/80 space-y-2">
-        <div
-          className={`flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 ${
-            collapsed ? 'justify-center' : ''
-          }`}
-        >
-          <div className="w-9 h-9 rounded-full bg-[#FF6B00] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-sm">
-            {userInitial}
-          </div>
-          {!collapsed && (
-            <div className="overflow-hidden">
-              <h4 className="text-sm font-bold text-slate-800 truncate">{userName}</h4>
-              <p className="text-[11px] text-slate-500 font-medium">Active Interviews</p>
-            </div>
-          )}
-        </div>
-
+      {/* Collapse */}
+      <div className="p-3 border-t border-slate-200/80">
         <button
           onClick={() => setCollapsed(!collapsed)}
           className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"

@@ -16,10 +16,9 @@ const pick = (group: string, options: string[]): string => {
   return options[index];
 };
 
-export const buildGreeting = (interviewer: string, candidate: string, role: string) => {
-  const first = candidate.split(/\s+/)[0] || 'there';
+export const buildGreeting = (interviewer: string, role: string) => {
   const position = role ? `the ${role} position` : 'this role';
-  return `Hi ${first}, I'm ${interviewer}. Thanks for joining me today, I'm looking forward to talking about ${position}. How are you doing?`;
+  return `Hi there, I'm ${interviewer}. Thanks for joining me today, I'm looking forward to talking about ${position}. How are you doing?`;
 };
 
 export const buildWarmupReply = (reply: string, totalQuestions: number) => {

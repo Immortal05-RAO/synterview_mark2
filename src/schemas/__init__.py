@@ -1,11 +1,3 @@
-from src.schemas.auth import (
-    UserRegister,
-    UserLogin,
-    TokenRefreshRequest,
-    TokenResponse,
-    UserResponse,
-    UserMeResponse
-)
 from src.schemas.interview import (
     InterviewCreate,
     QuestionOut,
@@ -26,12 +18,6 @@ from src.schemas.report import (
 )
 
 __all__ = [
-    "UserRegister",
-    "UserLogin",
-    "TokenRefreshRequest",
-    "TokenResponse",
-    "UserResponse",
-    "UserMeResponse",
     "InterviewCreate",
     "QuestionOut",
     "InterviewDetail",

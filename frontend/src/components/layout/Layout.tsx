@@ -24,7 +24,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     if (path.includes('/complete')) return 'Interview Complete';
     if (path === '/history') return 'Interview History';
     if (path === '/progress') return 'Progress';
-    if (path === '/profile') return 'Profile';
     if (path === '/settings') return 'Settings';
     return 'Synterview';
   };
