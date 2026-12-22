@@ -105,6 +105,15 @@ async def start_interview(
 
     # Generate questions if not already generated
     if not interview.questions:
+        # What this visitor was asked before, oldest first, so a new interview brings new questions
+        asked_before = [
+            text for (text,) in db.query(Question.text)
+            .join(Interview, Question.interview_id == Interview.id)
+            .filter(Interview.user_id == current_user.id)
+            .order_by(Interview.created_at, Question.order)
+            .all()
+        ]
+
         ai_provider = get_ai_provider()
         generated_qs = await ai_provider.generate_questions(
             role=interview.role,
@@ -112,7 +121,7 @@ async def start_interview(
             difficulty=interview.difficulty,
             interview_type=interview.interview_type,
             count=interview.number_of_questions,
-            previous_questions=[]
+            previous_questions=asked_before[-50:]
         )
 
         generated_qs = (generated_qs or [])[:interview.number_of_questions]

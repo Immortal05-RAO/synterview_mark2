@@ -294,35 +294,39 @@ def get_fallback_questions(
     count: int = 5,
     exclude_texts: List[str] = None
 ) -> List[Dict[str, str]]:
-    if exclude_texts is None:
-        exclude_texts = []
+    """Pick questions at random, preferring ones not asked before.
 
+    exclude_texts is what this person has already been asked, oldest first.
+    """
     # Map role or fallback to Software Engineer
     role_dict = QUESTION_BANK.get(role, QUESTION_BANK["Software Engineer"])
     # Map difficulty or fallback to Medium
-    diff_dict = role_dict.get(difficulty, role_dict.get("Medium", list(role_dict.values())[0]))
-    # Map interview type or fallback to Mixed/Technical
-    type_questions = diff_dict.get(interview_type)
-    if not type_questions:
-        type_questions = diff_dict.get("Technical") or diff_dict.get("Mixed") or []
+    if difficulty not in role_dict:
+        difficulty = "Medium"
+    # Map interview type or fallback to Technical
+    if not role_dict[difficulty].get(interview_type):
+        interview_type = "Technical"
 
-    # If count exceeds available questions, pool from other types/difficulties
-    all_available = list(type_questions)
-    
-    if len(all_available) < count:
-        for d in ["Medium", "Easy", "Hard"]:
-            if d in role_dict:
-                for t in ["Technical", "Behavioral", "Mixed"]:
-                    if t in role_dict[d]:
-                        for q in role_dict[d][t]:
-                            if q not in all_available:
-                                all_available.append(q)
+    # The chosen level first, then the nearest ones
+    levels = [difficulty] + [d for d in ("Medium", "Easy", "Hard") if d != difficulty and d in role_dict]
+    asked = {text: position for position, text in enumerate(exclude_texts or [])}
+    taken = set()
 
-    # Filter out excluded texts to prevent duplicate questions
-    candidate_questions = [q for q in all_available if q["text"] not in exclude_texts]
-    if len(candidate_questions) < count:
-        candidate_questions = all_available
+    def shuffled(level: str, kind: str) -> List[Dict[str, str]]:
+        fresh = [q for q in role_dict[level].get(kind, []) if q["text"] not in taken]
+        taken.update(q["text"] for q in fresh)
+        random.shuffle(fresh)
+        return fresh
 
-    # Pick up to count questions
-    selected = candidate_questions[:count]
+    same_type = [q for level in levels for q in shuffled(level, interview_type)]
+    other_types = [q for level in levels for kind in ("Technical", "Behavioral", "Mixed") for q in shuffled(level, kind)]
+
+    def unasked_first(pool: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        # Stable sort: unasked keep their order, repeats come back longest-ago first
+        return sorted(pool, key=lambda q: asked.get(q["text"], -1))
+
+    # Other interview types are only used when this one has too few questions
+    selected = (unasked_first(same_type) + unasked_first(other_types))[:count]
+    # "Tell me about yourself" opens an interview
+    selected.sort(key=lambda q: q["category"] != "Introduction")
     return selected
