@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { DimensionScores } from '../utils/dimensions';
 
 export interface Question {
   id: string;
@@ -16,7 +17,8 @@ export interface InterviewConfig {
   numberOfQuestions: number;
   status: string;
   currentQuestionIndex?: number;
-  overallScore?: number;
+  /** Averages per dimension, for completed interviews in the list */
+  scores?: DimensionScores | null;
   createdAt: string;
 }
 
@@ -38,11 +40,22 @@ export interface Evaluation {
   relevanceScore: number;
   clarityScore: number;
   communicationScore: number;
-  confidenceScore: number;
-  overallScore: number;
+  relevance: string;
+  missingConcepts: string[];
+  clarityObservations: string[];
   feedback: string;
   strengths: string[];
   improvements: string[];
+  /** "ai" or "rules"; empty for older answers */
+  source: string;
+  lexical?: {
+    words: number;
+    sentences: number;
+    coveredTerms: string[];
+    missedTerms: string[];
+    structureCues: string[];
+  } | null;
+  semanticSimilarity?: number | null;
 }
 
 export interface SubmitAnswerResponse {
@@ -63,15 +76,14 @@ export interface QuestionResult {
   audioSubmitted: boolean;
   evaluation: Evaluation;
   speechMetrics: SpeechMetrics;
+  followUp?: string | null;
 }
 
 export interface ReportData {
-  overallScore: number;
   technicalScore: number;
   communicationScore: number;
   relevanceScore: number;
   clarityScore: number;
-  confidenceScore: number;
   speechMetrics: SpeechMetrics;
   questionResults: QuestionResult[];
   strengths: string[];
@@ -117,26 +129,37 @@ export const interviewsApi = {
 
   submitAnswer: async (
     id: string,
-    payload: { questionId: string; answer?: string; audioFile?: Blob | File; durationSeconds?: number }
+    payload: { questionId: string; answer?: string; audioFiles?: Blob[]; durationSeconds?: number; followUp?: string }
   ): Promise<SubmitAnswerResponse> => {
-    if (payload.audioFile) {
+    if (payload.audioFiles?.length) {
       const formData = new FormData();
       formData.append('questionId', payload.questionId);
       if (payload.answer) formData.append('answer', payload.answer);
       if (payload.durationSeconds) formData.append('durationSeconds', String(payload.durationSeconds));
-      formData.append('audio', payload.audioFile, 'answer.webm');
+      if (payload.followUp) formData.append('followUp', payload.followUp);
+      payload.audioFiles.forEach((clip, i) => formData.append('audio', clip, `answer-${i}.webm`));
 
-      // Do NOT explicitly set Content-Type header on FormData; browser automatically generates multipart boundary
-      const res = await apiClient.post(`/interviews/${id}/answer`, formData);
+      // The client's default JSON content type would make axios turn the form into JSON and drop the recordings.
+      // With multipart declared, the browser sends the files and adds the boundary itself.
+      const res = await apiClient.post(`/interviews/${id}/answer`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000, // the recordings are transcribed before the reply comes back
+      });
       return res.data;
     } else {
       const res = await apiClient.post(`/interviews/${id}/answer`, {
         questionId: payload.questionId,
         answer: payload.answer,
         durationSeconds: payload.durationSeconds,
+        followUp: payload.followUp,
       });
       return res.data;
     }
+  },
+
+  getFollowUp: async (id: string, questionId: string, answer: string): Promise<string> => {
+    const res = await apiClient.post(`/interviews/${id}/follow-up`, { questionId, answer }, { timeout: 20000 });
+    return res.data.followUp;
   },
 
   getReport: async (id: string): Promise<{ success: boolean; report: ReportData }> => {
@@ -146,12 +169,7 @@ export const interviewsApi = {
 
   list: async (): Promise<{ success: boolean; interviews: InterviewConfig[] }> => {
     const res = await apiClient.get('/interviews');
-    // The list endpoint names the score `score`; the rest of the app reads `overallScore`
-    const interviews = (res.data.interviews ?? []).map((i: InterviewConfig & { score?: number | null }) => ({
-      ...i,
-      overallScore: i.overallScore ?? i.score ?? undefined,
-    }));
-    return { ...res.data, interviews };
+    return res.data;
   },
 
   getDetail: async (id: string): Promise<{ success: boolean; interview: InterviewConfig }> => {

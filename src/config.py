@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     ELEVENLABS_VOICE_INDIAN_FEMALE: str = "NaKPQmdr7mMxXuXrNeFC"  # Monika Sogam
     ELEVENLABS_VOICE_INDIAN_MALE: str = "txk8uOzZ0iCh0B9mFSRG"  # Rahul S
 
+    # Sentence-BERT similarity between question and answer (needs about 200 MB of memory)
+    SEMANTIC_SIMILARITY: bool = True
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+
     DEMO_MODE: bool = False
     CORS_ORIGIN: str = "*"
 

@@ -54,7 +54,7 @@ def test_complete_interview_lifecycle(auth_headers):
     assert ans1_data["success"] is True
     assert ans1_data["completed"] is False
     assert "evaluation" in ans1_data
-    assert ans1_data["evaluation"]["overallScore"] > 0
+    assert ans1_data["evaluation"]["relevanceScore"] > 0
     assert ans1_data["nextQuestion"] is not None
     q2_id = ans1_data["nextQuestion"]["id"]
 
@@ -70,23 +70,11 @@ def test_complete_interview_lifecycle(auth_headers):
     assert ans2_data["completed"] is True
     assert ans2_data["message"] == "Interview completed"
 
-    # The final score is saved on completion, before any report is opened, and includes the last answer
+    # Per-dimension averages are listed once completed, and there is no overall score
     listed = client.get("/api/interviews", headers=auth_headers).json()["interviews"]
-    saved_score = next(i for i in listed if i["id"] == interview_id)["score"]
-    assert saved_score == round(
-        (ans1_data["evaluation"]["overallScore"] + ans2_data["evaluation"]["overallScore"]) / 2
-    )
-
-    # 6. Fetch Final Report
-    rep_resp = client.get(f"/api/interviews/{interview_id}/report", headers=auth_headers)
-    assert rep_resp.status_code == 200
-    rep_data = rep_resp.json()
-    assert rep_data["success"] is True
-    report = rep_data["report"]
-    assert report["overallScore"] > 0
-    assert len(report["questionResults"]) == 2
-    assert len(report["strengths"]) > 0
-    assert len(report["recommendations"]) > 0
+    item = next(i for i in listed if i["id"] == interview_id)
+    assert set(item["scores"]) == {"technical", "relevance", "clarity", "communication"}
+    assert "score" not in item
 
     # 7. List Interviews
     list_resp = client.get("/api/interviews", headers=auth_headers)

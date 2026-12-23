@@ -11,15 +11,14 @@ class QuestionResult(BaseModel):
     audioSubmitted: bool = False
     evaluation: EvaluationSchema
     speechMetrics: SpeechMetricsSchema
+    followUp: Optional[str] = None
 
 
 class ReportData(BaseModel):
-    overallScore: int
     technicalScore: int
     communicationScore: int
     relevanceScore: int
     clarityScore: int
-    confidenceScore: int
     speechMetrics: SpeechMetricsSchema
     questionResults: List[QuestionResult]
     strengths: List[str]

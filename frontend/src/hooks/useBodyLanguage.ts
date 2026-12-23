@@ -21,7 +21,6 @@ export interface BodyMetrics {
   posture: number;
   steadiness: number;
   expression: number;
-  confidence: number;
 }
 
 export interface BodySummary extends BodyMetrics {
@@ -63,9 +62,6 @@ const emptyAcc = (): Accumulator => ({ n: 0, frames: 0, eyeContact: 0, posture: 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const ramp = (value: number, good: number, bad: number) => clamp01((bad - value) / (bad - good));
 
-export const combineConfidence = (m: Omit<BodyMetrics, 'confidence'>) =>
-  Math.round(m.eyeContact * 0.3 + m.posture * 0.25 + m.steadiness * 0.25 + m.expression * 0.2);
-
 const summarize = (acc: Accumulator): BodySummary | null => {
   if (acc.n === 0) return null;
   const base = {
@@ -76,7 +72,6 @@ const summarize = (acc: Accumulator): BodySummary | null => {
   };
   return {
     ...base,
-    confidence: combineConfidence(base),
     samples: acc.n,
     facePresentPct: acc.frames ? Math.round((acc.n / acc.frames) * 100) : 0,
   };
@@ -320,14 +315,13 @@ export const useBodyLanguage = ({ videoRef, enabled, collecting }: Options): Use
         }
       }
 
-      const next: BodyMetrics = { ...raw, confidence: combineConfidence(raw) };
+      const next: BodyMetrics = { ...raw };
       smoothed = smoothed
         ? {
             eyeContact: smoothed.eyeContact + (next.eyeContact - smoothed.eyeContact) * LIVE_SMOOTHING,
             posture: smoothed.posture + (next.posture - smoothed.posture) * LIVE_SMOOTHING,
             steadiness: smoothed.steadiness + (next.steadiness - smoothed.steadiness) * LIVE_SMOOTHING,
             expression: smoothed.expression + (next.expression - smoothed.expression) * LIVE_SMOOTHING,
-            confidence: smoothed.confidence + (next.confidence - smoothed.confidence) * LIVE_SMOOTHING,
           }
         : next;
       setLive({
@@ -335,7 +329,6 @@ export const useBodyLanguage = ({ videoRef, enabled, collecting }: Options): Use
         posture: Math.round(smoothed.posture),
         steadiness: Math.round(smoothed.steadiness),
         expression: Math.round(smoothed.expression),
-        confidence: Math.round(smoothed.confidence),
       });
 
       // Pick the single most useful coaching tip

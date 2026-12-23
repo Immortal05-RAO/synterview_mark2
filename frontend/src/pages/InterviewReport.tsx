@@ -92,7 +92,7 @@ export const InterviewReportPage: React.FC = () => {
       {/* Speech Analytics */}
       <SpeechAnalytics metrics={report.speechMetrics} />
 
-      {bodyLanguage && <BodyLanguageReport data={bodyLanguage} answerConfidence={report.confidenceScore} />}
+      {bodyLanguage && <BodyLanguageReport data={bodyLanguage} />}
 
       {/* AI Insights: Strengths, Improvements, Action Plan */}
       <AIInsights

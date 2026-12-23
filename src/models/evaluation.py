@@ -22,6 +22,7 @@ class Answer(Base):
     interview = relationship("Interview", back_populates="answers")
     question = relationship("Question", back_populates="answers")
     speech_metrics = relationship("SpeechMetrics", back_populates="answer", uselist=False, cascade="all, delete-orphan")
+    analysis = relationship("AnswerAnalysis", uselist=False, back_populates="answer", cascade="all, delete-orphan")
     evaluation = relationship("Evaluation", back_populates="answer", uselist=False, cascade="all, delete-orphan")
 
 
@@ -65,3 +66,13 @@ class Evaluation(Base):
     improvements = Column(Text, nullable=True)  # JSON serialized list
 
     answer = relationship("Answer", back_populates="evaluation")
+
+
+class AnswerAnalysis(Base):
+    __tablename__ = "answer_analyses"
+
+    answer_id = Column(String, ForeignKey("answers.id"), primary_key=True)
+    follow_up = Column(Text, nullable=True)  # the follow-up question asked for this answer
+    details = Column(Text, nullable=False, default="{}")  # JSON: observations, lexical and semantic levels
+
+    answer = relationship("Answer", back_populates="analysis")

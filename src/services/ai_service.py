@@ -6,6 +6,7 @@ from typing import List, Dict, Any, Optional
 
 from src.config import settings
 from src.services.question_bank import get_fallback_questions
+from src.services.nlp_service import lexical_analysis, rule_based_follow_up
 
 logger = logging.getLogger("synterview")
 
@@ -38,6 +39,10 @@ class AIProvider(ABC):
         """Evaluate candidate answer and return structured scores and feedback."""
         pass
 
+    async def generate_follow_up(self, state: Dict[str, Any]) -> str:
+        """One follow-up question from the interview state (question, answer, history, measurements)."""
+        return rule_based_follow_up(state["question"], state["answer"])
+
     @abstractmethod
     async def generate_hint(
         self,
@@ -65,7 +70,33 @@ class AIProvider(ABC):
 
 
 
+def follow_up_prompt(state: Dict[str, Any]) -> str:
+    return (
+        "You are interviewing a candidate. Using this interview state, ask ONE short follow-up question that digs into "
+        "what they actually said, or into an important concept they left out. Reply with the question only.\n"
+        f"Interview state: {json.dumps(state)}"
+    )
+
+
 class OpenAIProvider(AIProvider):
+    async def generate_follow_up(self, state: Dict[str, Any]) -> str:
+        import httpx
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                    json={"model": self.model, "temperature": 0.6,
+                          "messages": [{"role": "user", "content": follow_up_prompt(state)}]},
+                )
+                resp.raise_for_status()
+                text = resp.json()["choices"][0]["message"]["content"].strip().strip('"')
+                if text:
+                    return text
+        except Exception as e:
+            logger.error(f"OpenAI follow-up failed: {e}. Using rules.")
+        return rule_based_follow_up(state["question"], state["answer"])
+
     def __init__(self, api_key: str = None, model: str = None):
         self.api_key = api_key or settings.AI_API_KEY
         self.model = model or settings.AI_MODEL or "gpt-4o-mini"
@@ -144,12 +175,14 @@ class OpenAIProvider(AIProvider):
             '  "relevanceScore": integer 0-100,\n'
             '  "clarityScore": integer 0-100,\n'
             '  "communicationScore": integer 0-100,\n'
-            '  "confidenceScore": integer 0-100,\n'
-            '  "overallScore": integer 0-100,\n'
-            '  "feedback": "constructive 2-3 sentence feedback",\n'
+            '  "relevance": "one sentence on how directly the answer addresses the question",\n'
+            '  "missingConcepts": ["important concept the answer left out"],\n'
+            '  "clarityObservations": ["observation about clarity or structure"],\n'
+            '  "feedback": "short 2-3 sentence explanation",\n'
             '  "strengths": ["strength 1", "strength 2"],\n'
             '  "improvements": ["improvement 1", "improvement 2"]\n'
-            '}'
+            '}\n'
+            "Do not combine the scores into one, and do not judge the candidate from speech speed, fillers or pauses."
         )
 
         try:
@@ -168,8 +201,8 @@ class OpenAIProvider(AIProvider):
                 data = resp.json()
                 content = data["choices"][0]["message"]["content"]
                 result = json.loads(content)
-                if "overallScore" in result:
-                    return result
+                if "relevanceScore" in result:
+                    return {**result, "source": "ai"}
         except Exception as e:
             logger.error(f"OpenAI evaluation failed: {e}. Using FallbackProvider.")
 
@@ -256,6 +289,20 @@ class OpenAIProvider(AIProvider):
 
 
 class GeminiProvider(AIProvider):
+    async def generate_follow_up(self, state: Dict[str, Any]) -> str:
+        import httpx
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(url, json={"contents": [{"parts": [{"text": follow_up_prompt(state)}]}]})
+                resp.raise_for_status()
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip().strip('"')
+                if text:
+                    return text
+        except Exception as e:
+            logger.error(f"Gemini follow-up failed: {e}. Using rules.")
+        return rule_based_follow_up(state["question"], state["answer"])
+
     def __init__(self, api_key: str = None, model: str = None):
         self.api_key = api_key or settings.AI_API_KEY
         self.model = model or settings.AI_MODEL or "gemini-2.5-flash"
@@ -314,7 +361,7 @@ class GeminiProvider(AIProvider):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
         prompt = (
             f"Evaluate answer for question: '{question}'\nCandidate answer: '{answer}'\nRole: {role}\n"
-            "Return ONLY a JSON object with keys: technicalScore, relevanceScore, clarityScore, communicationScore, confidenceScore, overallScore, feedback, strengths, improvements."
+            "Return ONLY a JSON object with keys: technicalScore, relevanceScore, clarityScore, communicationScore (integers 0-100, never combined), relevance (one sentence), missingConcepts (list), clarityObservations (list), feedback, strengths (list), improvements (list)."
         )
 
         try:
@@ -325,8 +372,8 @@ class GeminiProvider(AIProvider):
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 clean_text = re.sub(r"```json|```", "", text).strip()
                 result = json.loads(clean_text)
-                if "overallScore" in result:
-                    return result
+                if "relevanceScore" in result:
+                    return {**result, "source": "ai"}
         except Exception as e:
             logger.error(f"Gemini evaluation failed: {e}. Using FallbackProvider.")
 
@@ -416,43 +463,24 @@ class FallbackProvider(AIProvider):
                 tech_base += 5
                 relevance_base += 5
 
-        # Adjust communication & confidence based on speech metrics if available
-        comm_score = 80
-        conf_score = 78
-        if speech_metrics:
-            filler_rate = speech_metrics.get("filler_rate", 0.0)
-            wpm = speech_metrics.get("words_per_minute", 140.0)
-
-            if filler_rate > 0.05:
-                comm_score -= 10
-            elif filler_rate < 0.02:
-                comm_score += 5
-
-            if 120 <= wpm <= 170:
-                conf_score += 6
-            elif wpm < 90 or wpm > 200:
-                conf_score -= 8
-
-        if non_answer:
-            comm_score = 30
-            conf_score = 20
-
-        overall = int(round((tech_base + relevance_base + clarity_base + comm_score + conf_score) / 5.0))
+        lexical = lexical_analysis(question, ans_clean)
+        comm_score = 30 if non_answer else min(95, 65 + 7 * len(lexical["structureCues"]))
 
         strengths = []
         improvements = []
 
-        if keyword_match_ratio > 0.3 or "index" in ans_lower:
-            strengths.append("Directly addressed key technical concepts of the question")
-        if word_count >= 20:
-            strengths.append("Provided a structured explanation with sufficient detail")
+        # Each strength states only what was actually counted
+        if lexical["coveredTerms"]:
+            strengths.append(f"Used terms from the question: {', '.join(lexical['coveredTerms'][:4])}")
+        if lexical["structureCues"]:
+            strengths.append(f"Signposted the answer with: {', '.join(lexical['structureCues'])}")
+        if word_count >= 60:
+            strengths.append("Gave a detailed answer")
         if not strengths:
             strengths.append("Attempted to respond to the prompt")
 
         if word_count < 30:
             improvements.append("Elaborate further with concrete technical mechanisms and trade-offs")
-        if speech_metrics and speech_metrics.get("filler_words", 0) > 3:
-            improvements.append("Reduce filler words (e.g. 'um', 'like', 'basically') to sound more polished")
         if not improvements:
             improvements.append("Consider detailing edge cases or architectural impact under high load")
 
@@ -467,16 +495,29 @@ class FallbackProvider(AIProvider):
         else:
             feedback = "You addressed the question with reasonable detail. Adding trade-offs and edge cases would make it stronger."
 
+        covered, missed = lexical["coveredTerms"], lexical["missedTerms"]
+        relevance = (
+            f"Uses {len(covered)} of the {len(covered) + len(missed)} key terms in the question."
+            if covered or missed else "The question has no key terms to compare with."
+        )
+        clarity = [f"{lexical['words']} words in {lexical['sentences']} sentence(s)."]
+        clarity.append(
+            "Signposting found: " + ", ".join(lexical["structureCues"]) + "."
+            if lexical["structureCues"] else "No signposting such as reasons, examples or trade-offs."
+        )
+
         return {
             "technicalScore": min(100, max(0, tech_base)),
             "relevanceScore": min(100, max(0, relevance_base)),
             "clarityScore": min(100, max(0, clarity_base)),
-            "communicationScore": min(100, max(0, comm_score)),
-            "confidenceScore": min(100, max(0, conf_score)),
-            "overallScore": min(100, max(0, overall)),
+            "communicationScore": comm_score,
+            "relevance": relevance,
+            "missingConcepts": missed[:5],
+            "clarityObservations": clarity,
             "feedback": feedback,
             "strengths": strengths,
-            "improvements": improvements
+            "improvements": improvements,
+            "source": "rules",
         }
 
     async def generate_hint(

@@ -28,7 +28,7 @@ async def test_fallback_ai_evaluation():
         interview_type="Technical"
     )
     assert 0 <= res["technicalScore"] <= 100
-    assert 0 <= res["overallScore"] <= 100
+    assert 0 <= res["relevanceScore"] <= 100
     assert len(res["feedback"]) > 0
     assert isinstance(res["strengths"], list)
     assert isinstance(res["improvements"], list)
@@ -40,7 +40,7 @@ async def test_fallback_evaluation_only_fails_real_non_answers():
         res = await FallbackProvider().evaluate_answer(
             "What is a thread?", answer, "Software Engineer", "Fresher", "Medium", "Technical"
         )
-        return res["overallScore"]
+        return res["clarityScore"]
 
     for answer in ["I don't know", "Sorry, I really don't know about this one", "Can we skip this question"]:
         assert await score(answer) < 30
@@ -68,9 +68,9 @@ async def test_fallback_speech_provider(tmp_path, monkeypatch):
     assert "transcript" in res
     assert len(res["transcript"]) > 0
     assert res["duration_seconds"] > 0
-    assert len(res["segments"]) > 0
+    assert len(res["words"]) == 0
 
-    metrics = calculate_speech_metrics(res["transcript"], res["segments"], res["duration_seconds"])
+    metrics = calculate_speech_metrics(res["transcript"], [res["words"]], res["duration_seconds"])
     assert metrics["total_words"] > 0
     assert metrics["words_per_minute"] > 0
     assert "filler_words" in metrics
@@ -86,4 +86,4 @@ async def test_fallback_speech_provider_does_not_fabricate_outside_demo(tmp_path
 
     res = await FallbackSpeechProvider().transcribe_audio(str(dummy_audio))
     assert res["transcript"] == ""
-    assert res["segments"] == []
+    assert res["words"] == []

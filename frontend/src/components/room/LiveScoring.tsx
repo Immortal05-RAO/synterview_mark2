@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lightbulb, ChevronDown, ChevronUp } from 'lucide-react';
 import type { Evaluation, SpeechMetrics } from '../../api/interviews';
+import { AnswerAnalysis } from '../AnswerAnalysis';
 
 interface LiveScoringProps {
   evaluation: Evaluation | null;
@@ -35,36 +36,19 @@ export const LiveScoring: React.FC<LiveScoringProps> = ({
 }) => {
   const [showTranscript, setShowTranscript] = useState(false);
 
-  const overall = evaluation ? evaluation.overallScore : null;
-  const label = processingStep
-    ? processingStep
-    : overall === null
-    ? 'Waiting for your first answer'
-    : overall >= 80
-    ? 'Excellent'
-    : overall >= 70
-    ? 'Good'
-    : 'Needs work';
-
   return (
     <div className="bg-white rounded-lg border border-slate-200 h-full flex flex-col overflow-y-auto">
       <div className="px-5 py-3 border-b border-slate-200 flex-shrink-0">
         <h3 className="text-sm font-semibold text-slate-800">Scoring</h3>
       </div>
 
-      <div className="px-5 py-5 border-b border-slate-200 flex-shrink-0">
+      <div className="px-5 py-4 border-b border-slate-200 flex-shrink-0">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Latest answer</span>
-        <div className="flex items-baseline gap-1 mt-1">
-          <span className="text-4xl font-bold text-slate-900">{overall ?? '--'}</span>
-          <span className="text-sm text-slate-400">/ 100</span>
-        </div>
-        <p
-          className={`text-xs font-medium mt-1 ${
-            overall === null ? 'text-slate-500' : overall >= 70 ? 'text-emerald-600' : 'text-[#FF6B00]'
-          }`}
-        >
-          {label}
-        </p>
+        {evaluation && !processingStep ? (
+          <AnswerAnalysis evaluation={evaluation} />
+        ) : (
+          <p className="text-xs font-medium text-slate-500 mt-1">{processingStep || 'Waiting for your first answer'}</p>
+        )}
       </div>
 
       {evaluation?.feedback && (
@@ -81,7 +65,6 @@ export const LiveScoring: React.FC<LiveScoringProps> = ({
         <ScoreRow label="Relevance" value={evaluation?.relevanceScore ?? null} />
         <ScoreRow label="Clarity" value={evaluation?.clarityScore ?? null} />
         <ScoreRow label="Communication" value={evaluation?.communicationScore ?? null} />
-        <ScoreRow label="Confidence" value={evaluation?.confidenceScore ?? null} />
       </div>
 
       <div className="px-5 py-4 space-y-4 flex-1 min-h-0">

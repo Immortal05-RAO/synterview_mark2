@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 from fastapi import status
 from src.middleware.error_handler import APIException
 from src.models.interview import Interview, Question, InterviewStatus
-from src.models.evaluation import Answer, SpeechMetrics, Evaluation
-from src.services.ai_service import get_ai_provider
+from src.models.evaluation import Answer, SpeechMetrics, Evaluation, AnswerAnalysis
+from src.services.ai_service import get_ai_provider, FallbackProvider
 from src.services.speech_service import calculate_speech_metrics
+from src.services.nlp_service import lexical_analysis, semantic_similarity
 
 logger = logging.getLogger("synterview")
 
@@ -20,7 +21,8 @@ async def process_and_evaluate_answer(
     answer_text: Optional[str],
     transcript: Optional[str],
     duration_seconds: float,
-    segments: Optional[list] = None
+    recordings: Optional[list] = None,
+    follow_up: Optional[str] = None
 ) -> Dict[str, Any]:
     # Determine effective text for evaluation
     effective_answer = (transcript or answer_text or "").strip()
@@ -28,14 +30,19 @@ async def process_and_evaluate_answer(
     # Calculate speech metrics
     metrics_data = calculate_speech_metrics(
         transcript=effective_answer,
-        segments=segments,
+        recordings=recordings,
         duration_seconds=duration_seconds
     )
 
     # Evaluate answer with AI provider (or FallbackProvider)
     ai_provider = get_ai_provider()
+    # A model can use the follow-up as context. The rules count words, so the follow-up's wording would
+    # show up as concepts the candidate "missed".
+    asked = question.text
+    if follow_up and not isinstance(ai_provider, FallbackProvider):
+        asked = f"{question.text} Follow-up: {follow_up}"
     eval_data = await ai_provider.evaluate_answer(
-        question=question.text,
+        question=asked,
         answer=effective_answer,
         role=interview.role,
         experience=interview.experience,
@@ -79,13 +86,22 @@ async def process_and_evaluate_answer(
         relevance_score=eval_data.get("relevanceScore", 0),
         clarity_score=eval_data.get("clarityScore", 0),
         communication_score=eval_data.get("communicationScore", 0),
-        confidence_score=eval_data.get("confidenceScore", 0),
-        overall_score=eval_data.get("overallScore", 0),
         feedback=eval_data.get("feedback", ""),
         strengths=json.dumps(eval_data.get("strengths", [])),
         improvements=json.dumps(eval_data.get("improvements", []))
     )
     db.add(db_eval)
+
+    # The lexical and semantic levels are computed here, independently of any LLM
+    details = {
+        "relevance": str(eval_data.get("relevance", "")),
+        "missingConcepts": [str(c) for c in eval_data.get("missingConcepts") or []],
+        "clarityObservations": [str(c) for c in eval_data.get("clarityObservations") or []],
+        "source": eval_data.get("source", ""),
+        "lexical": lexical_analysis(question.text, effective_answer),
+        "semanticSimilarity": semantic_similarity(question.text, effective_answer),
+    }
+    db.add(AnswerAnalysis(answer_id=db_answer.id, follow_up=follow_up, details=json.dumps(details)))
 
     # Atomically claim this question slot so concurrent submissions cannot both answer it
     expected_index = interview.current_question_index
@@ -111,14 +127,6 @@ async def process_and_evaluate_answer(
         from datetime import datetime, timezone
         interview.completed_at = datetime.now(timezone.utc)
         completed = True
-        # Store the final score now so the dashboard has it even if the report is never opened
-        db.flush()  # sessions do not autoflush, and this last evaluation must be included
-        scores = [
-            row.overall_score
-            for row in db.query(Evaluation).join(Answer).filter(Answer.interview_id == interview.id).all()
-        ]
-        if scores:
-            interview.overall_score = float(round(sum(scores) / len(scores)))
     else:
         # Fetch next question
         sorted_qs = sorted(interview.questions, key=lambda q: q.order)
@@ -127,7 +135,7 @@ async def process_and_evaluate_answer(
     db.commit()
     db.refresh(interview)
 
-    logger.info(f"[EVALUATION] Scored answer ({len(effective_answer)} chars): {eval_data.get('overallScore')}")
+    logger.info(f"[EVALUATION] Analysed answer ({len(effective_answer)} chars)")
 
     return {
         "completed": completed,
@@ -137,8 +145,7 @@ async def process_and_evaluate_answer(
             "relevanceScore": db_eval.relevance_score,
             "clarityScore": db_eval.clarity_score,
             "communicationScore": db_eval.communication_score,
-            "confidenceScore": db_eval.confidence_score,
-            "overallScore": db_eval.overall_score,
+            **details,
             "feedback": db_eval.feedback,
             "strengths": json.loads(db_eval.strengths or "[]"),
             "improvements": json.loads(db_eval.improvements or "[]")

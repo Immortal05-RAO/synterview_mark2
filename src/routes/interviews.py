@@ -25,7 +25,9 @@ from src.schemas.interview import (
     HintRequest,
     HintResponse,
     IdealAnswerRequest,
-    IdealAnswerResponse
+    IdealAnswerResponse,
+    FollowUpRequest,
+    FollowUpResponse
 )
 from src.schemas.report import ReportResponse, ReportData
 from src.services.visitor_service import get_visitor
@@ -33,6 +35,7 @@ from src.services.ai_service import get_ai_provider
 from src.services.speech_provider import get_speech_provider
 from src.services.evaluation_service import process_and_evaluate_answer
 from src.services.report_service import generate_interview_report
+from src.services.speech_service import calculate_speech_metrics
 from src.middleware.error_handler import APIException
 
 logger = logging.getLogger("synterview")
@@ -47,6 +50,16 @@ def _parse_duration(value) -> float:
 
 
 router = APIRouter(prefix="/api/interviews", tags=["Interviews"])
+
+
+def _average_scores(interview: Interview) -> Optional[dict]:
+    evaluations = [a.evaluation for a in interview.answers if a.evaluation]
+    if not evaluations:
+        return None
+    return {
+        name: round(sum(getattr(e, f"{name}_score") for e in evaluations) / len(evaluations))
+        for name in ("technical", "relevance", "clarity", "communication")
+    }
 
 
 @router.post("", response_model=InterviewCreateResponse, status_code=status.HTTP_201_CREATED)
@@ -80,7 +93,6 @@ def create_interview(
             numberOfQuestions=interview.number_of_questions,
             status=interview.status,
             currentQuestionIndex=interview.current_question_index,
-            overallScore=interview.overall_score,
             createdAt=interview.created_at
         )
     )
@@ -231,7 +243,8 @@ async def submit_answer(
     transcript_text = None
     duration_seconds = 0.0
     client_duration = 0.0
-    segments = []
+    recordings = []
+    follow_up = None
 
     content_type = request.headers.get("content-type", "")
 
@@ -239,17 +252,21 @@ async def submit_answer(
         form = await request.form()
         question_id = form.get("questionId")
         answer_text = form.get("answer")
-        audio_file: Optional[UploadFile] = form.get("audio")
+        follow_up = (form.get("followUp") or "").strip()[:500] or None
+        # One clip for the answer, and another when a follow-up question was asked
+        audio_files = [f for f in form.getlist("audio") if f]
         client_duration = _parse_duration(form.get("durationSeconds"))
 
-        if audio_file:
+        transcripts = []
+        total_bytes = 0
+        for audio_file in audio_files[:3]:
             content = await audio_file.read()
-            max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
-            if len(content) > max_bytes:
+            total_bytes += len(content)
+            if total_bytes > settings.MAX_UPLOAD_MB * 1024 * 1024:
                 raise APIException(
                     status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     "AUDIO_TOO_LARGE",
-                    f"Audio file exceeds the {settings.MAX_UPLOAD_MB} MB limit"
+                    f"Audio exceeds the {settings.MAX_UPLOAD_MB} MB limit"
                 )
 
             # Never use the client-supplied filename for the path; keep only a safe extension
@@ -265,12 +282,11 @@ async def submit_answer(
 
             # Process with STT Provider
             try:
-                speech_provider = get_speech_provider()
-                stt_result = await speech_provider.transcribe_audio(temp_path)
-                transcript_text = stt_result.get("transcript", "")
-                duration_seconds = stt_result.get("duration_seconds", 0.0)
-                segments = stt_result.get("segments", [])
-                logger.info(f"[STT] Extracted {len(transcript_text)} chars (duration: {duration_seconds}s)")
+                stt_result = await get_speech_provider().transcribe_audio(temp_path)
+                transcripts.append(stt_result.get("transcript", ""))
+                duration_seconds += stt_result.get("duration_seconds", 0.0)
+                recordings.append(stt_result.get("words", []))
+                logger.info(f"[STT] Extracted {len(transcripts[-1])} chars")
             finally:
                 # Always clean up temporary audio file after processing
                 if os.path.exists(temp_path):
@@ -278,6 +294,12 @@ async def submit_answer(
                         os.unlink(temp_path)
                     except Exception as e:
                         logger.warning(f"Could not remove temp audio file {temp_path}: {e}")
+
+        # If any clip could not be transcribed, the browser's transcript of the whole answer is more complete
+        if transcripts and all(t.strip() for t in transcripts):
+            transcript_text = " ".join(transcripts)
+        elif not (answer_text or "").strip():
+            transcript_text = " ".join(t for t in transcripts if t.strip())
     else:
         # Process JSON text answer
         try:
@@ -285,6 +307,7 @@ async def submit_answer(
             question_id = body.get("questionId")
             answer_text = body.get("answer")
             client_duration = _parse_duration(body.get("durationSeconds"))
+            follow_up = str(body.get("followUp") or "").strip()[:500] or None
         except Exception:
             raise APIException(status.HTTP_400_BAD_REQUEST, "INVALID_REQUEST_BODY", "Invalid JSON request body")
 
@@ -307,7 +330,8 @@ async def submit_answer(
         answer_text=answer_text,
         transcript=transcript_text,
         duration_seconds=duration_seconds,
-        segments=segments
+        recordings=recordings,
+        follow_up=follow_up
     )
 
     next_question_out = None
@@ -369,7 +393,7 @@ def list_interviews(
             id=i.id,
             role=i.role,
             interviewType=i.interview_type,
-            score=i.overall_score,
+            scores=_average_scores(i) if i.status == InterviewStatus.COMPLETED else None,
             status=i.status,
             createdAt=i.created_at
         )
@@ -404,7 +428,6 @@ def get_interview_detail(
             numberOfQuestions=interview.number_of_questions,
             status=interview.status,
             currentQuestionIndex=interview.current_question_index,
-            overallScore=interview.overall_score,
             createdAt=interview.created_at
         )
     )
@@ -428,6 +451,37 @@ def delete_interview(
     db.commit()
 
     return {"success": True, "message": "Interview deleted successfully"}
+
+
+@router.post("/{interview_id}/follow-up", response_model=FollowUpResponse)
+async def get_follow_up(
+    interview_id: str,
+    payload: FollowUpRequest,
+    current_user: User = Depends(get_visitor),
+    db: Session = Depends(get_db)
+):
+    interview = db.query(Interview).filter(
+        Interview.id == interview_id,
+        Interview.user_id == current_user.id
+    ).first()
+    if not interview:
+        raise APIException(status.HTTP_404_NOT_FOUND, "INTERVIEW_NOT_FOUND", "Interview not found")
+
+    question = next((q for q in interview.questions if q.id == payload.questionId), None)
+    if not question:
+        raise APIException(status.HTTP_404_NOT_FOUND, "QUESTION_NOT_FOUND", "Question not found")
+
+    metrics = calculate_speech_metrics(payload.answer)
+    state = {
+        "role": interview.role,
+        "experience": interview.experience,
+        "question": question.text,
+        "targetTopic": question.category,
+        "answer": payload.answer,
+        "previousQuestions": [q.text for q in interview.questions if q.order < question.order],
+        "speechFeatures": {"words": metrics["total_words"], "fillerWords": metrics["filler_words"]},
+    }
+    return FollowUpResponse(success=True, followUp=await get_ai_provider().generate_follow_up(state))
 
 
 @router.post("/{interview_id}/hint", response_model=HintResponse)

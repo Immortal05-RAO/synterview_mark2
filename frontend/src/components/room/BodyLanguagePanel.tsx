@@ -11,7 +11,6 @@ interface BodyLanguagePanelProps {
 }
 
 const tone = (value: number) => (value >= 70 ? 'bg-emerald-500' : value >= 50 ? 'bg-amber-400' : 'bg-red-400');
-const label = (value: number) => (value >= 70 ? 'Confident' : value >= 50 ? 'Steady' : 'Nervous');
 
 const Meter: React.FC<{ name: string; value: number | null }> = ({ name, value }) => (
   <div>
@@ -44,23 +43,9 @@ export const BodyLanguagePanel: React.FC<BodyLanguagePanelProps> = ({ status, li
           <ScanFace className="w-4 h-4 text-[#FF6B00]" />
           Body language
         </h3>
-        {active && (
-          <span
-            className={`text-xs font-semibold ${
-              live.confidence >= 70 ? 'text-emerald-600' : live.confidence >= 50 ? 'text-amber-600' : 'text-red-500'
-            }`}
-          >
-            {label(live.confidence)}
-          </span>
-        )}
       </div>
 
       <div className="px-5 py-4 space-y-3">
-        <div className="flex items-baseline gap-1">
-          <span className="text-3xl font-bold text-slate-900">{active ? live.confidence : '--'}</span>
-          <span className="text-sm text-slate-400">/ 100 confidence</span>
-        </div>
-
         {notice && <p className="text-xs text-slate-500 leading-snug">{notice}</p>}
 
         <div className="space-y-2.5">
@@ -78,7 +63,7 @@ export const BodyLanguagePanel: React.FC<BodyLanguagePanelProps> = ({ status, li
         )}
 
         <p className="text-[11px] text-slate-400 leading-snug">
-          Analysed on your device. Video is never uploaded or stored.
+          Camera-based indicators, not a measure of attention or confidence. Analysed on your device; video is never uploaded or stored.
         </p>
       </div>
     </div>

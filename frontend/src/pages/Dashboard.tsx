@@ -6,7 +6,7 @@ import { PerformanceChart } from '../components/dashboard/PerformanceChart';
 import { SessionSummary } from '../components/dashboard/SessionSummary';
 import { interviewsApi } from '../api/interviews';
 import type { InterviewConfig } from '../api/interviews';
-import { buildTrend } from '../utils/trend';
+import { averageOf, buildTrend } from '../utils/trend';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -26,7 +26,6 @@ export const DashboardPage: React.FC = () => {
           { label: 'Relevance', value: report.relevanceScore },
           { label: 'Clarity', value: report.clarityScore },
           { label: 'Communication', value: report.communicationScore },
-          { label: 'Confidence', value: report.confidenceScore },
         ])
       )
       .catch(() => setLatestMetrics(undefined));
@@ -52,11 +51,9 @@ export const DashboardPage: React.FC = () => {
 
   const inProgress = interviews.filter((i) => i.status === 'IN_PROGRESS').length;
   // Only finished interviews count towards scores
-  const validScores = buildTrend(interviews).map((t) => t.overall);
-
-  const avgOverall = validScores.length > 0
-    ? Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length)
-    : 0;
+  const trend = buildTrend(interviews);
+  const avgRelevance = averageOf(trend.map((t) => t.relevance));
+  const avgClarity = averageOf(trend.map((t) => t.clarity));
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -91,19 +88,19 @@ export const DashboardPage: React.FC = () => {
           iconColorText="text-blue-600"
         />
         <StatCard
-          title="AVG OVERALL SCORE"
-          value={validScores.length ? avgOverall : '—'}
+          title="AVG RELEVANCE"
+          value={avgRelevance ?? '—'}
           maxScore={100}
-          subtext={validScores.length ? `Across ${validScores.length} scored` : 'No scores yet'}
+          subtext={trend.length ? `Across ${trend.length} sessions` : 'No sessions yet'}
           icon={Award}
           iconColorBg="bg-orange-50"
           iconColorText="text-[#FF6B00]"
         />
         <StatCard
-          title="BEST SCORE"
-          value={validScores.length ? Math.max(...validScores) : '—'}
+          title="AVG CLARITY"
+          value={avgClarity ?? '—'}
           maxScore={100}
-          subtext={validScores.length ? 'Your strongest session' : 'No scores yet'}
+          subtext={trend.length ? `Across ${trend.length} sessions` : 'No sessions yet'}
           icon={MessageSquare}
           iconColorBg="bg-emerald-50"
           iconColorText="text-emerald-600"
@@ -121,7 +118,7 @@ export const DashboardPage: React.FC = () => {
       {/* Main Grid: Performance Trend + Session Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <PerformanceChart data={buildTrend(interviews)} />
+          <PerformanceChart data={trend} />
         </div>
         <div className="lg:col-span-1">
           <SessionSummary metrics={latestMetrics} />

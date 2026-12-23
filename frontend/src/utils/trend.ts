@@ -1,14 +1,15 @@
 import type { InterviewConfig } from '../api/interviews';
+import type { DimensionScores } from './dimensions';
 
-export interface TrendPoint {
-  session: string;
-  overall: number;
-}
+export type TrendPoint = { session: string } & DimensionScores;
 
-// Oldest-first score series built from completed interviews that have a score.
+// Oldest-first series built from completed interviews, one value per dimension.
 export const buildTrend = (interviews: InterviewConfig[]): TrendPoint[] =>
   interviews
-    .filter((i) => i.status === 'COMPLETED' && typeof i.overallScore === 'number')
+    .filter((i) => i.status === 'COMPLETED' && i.scores)
     .slice()
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    .map((i, idx) => ({ session: `S${idx + 1}`, overall: Math.round(i.overallScore as number) }));
+    .map((i, idx) => ({ session: `S${idx + 1}`, ...(i.scores as DimensionScores) }));
+
+export const averageOf = (values: number[]) =>
+  values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;

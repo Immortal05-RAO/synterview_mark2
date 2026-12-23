@@ -4,7 +4,7 @@ Synterview is an AI-powered mock interview platform that conducts automated tech
 
 This repository contains the **100% Cloud-Ready REST API Backend** built with **FastAPI**, **SQLAlchemy**, **Pydantic**. There are no accounts or logins.
 
-> **Cloud Architecture Note:** The backend has zero dependencies on local GPUs, PyTorch model downloads, CUDA, or local Whisper installations. It runs on standard CPU containers (e.g. Render, Docker) and connects to cloud APIs for Speech-to-Text and AI evaluation.
+> **Speech-to-Text:** with `SPEECH_PROVIDER=openai` and a key, OpenAI Whisper transcribes each answer; otherwise Whisper runs on the server itself (faster-whisper, CPU only). Local Whisper plus the Sentence-BERT model needs roughly 600 MB of memory, more than a 512 MB instance has. Set `SEMANTIC_SIMILARITY=false` to save about 150 MB, or `SPEECH_PROVIDER=fallback` to rely on the browser's transcript (pauses are then not measured).
 
 ---
 
@@ -62,7 +62,7 @@ AI_PROVIDER=openai
 AI_MODEL=gpt-4o-mini
 AI_API_KEY=your_openai_api_key_here
 
-# Speech Provider: openai, local or fallback (SPEECH_API_KEY defaults to AI_API_KEY when AI_PROVIDER=openai)
+# Speech Provider: openai, local (faster-whisper) or fallback (SPEECH_API_KEY defaults to AI_API_KEY when AI_PROVIDER=openai)
 SPEECH_PROVIDER=openai
 SPEECH_API_KEY=your_openai_api_key_here
 
@@ -85,6 +85,25 @@ pytest -v tests/
 ```
 
 ---
+
+## 🔍 How an answer is analysed
+
+Each answer is looked at on three levels, shown separately and never combined into an overall score:
+
+- **Words (lexical):** NLTK counts words and sentences, question terms used and missed, and signposting.
+- **Meaning (semantic):** cosine similarity of Sentence-BERT embeddings between question and answer.
+- **Observations (generative):** an AI model writes relevance, missing concepts, clarity and a follow-up question. Without an AI key, simple rules produce these, and the app says so.
+
+Pauses are the gaps between Whisper's word timestamps (0.5 s or more; long from 2 s). Camera-based indicators from MediaPipe run in the browser and are not a measure of confidence or attention.
+
+## 🧪 Analysis tool (Streamlit + OpenCV)
+
+The same speech and text pipeline, plus OpenCV and MediaPipe on a video, for a single recording:
+
+```bash
+pip install -r requirements.txt -r prototype/requirements.txt
+streamlit run prototype/streamlit_app.py
+```
 
 ## ☁️ Cloud Deployment Guide (Render / Docker)
 

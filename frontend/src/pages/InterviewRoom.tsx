@@ -34,7 +34,6 @@ type Stage = 'warmup' | 'question' | 'closing';
 const SILENCE_MS = 2500;
 const CHAT_SILENCE_MS = 1800; // small talk at the start and end ends sooner than a real answer
 const CHAT_NO_SPEECH_MS = 9_000;
-const SHORT_ANSWER_WORDS = 22; // shorter answers get one follow-up, like a real interviewer would ask
 const THINK_PAUSE_MS = 700;
 const MAX_ANSWER_MS = 150_000;
 const NO_SPEECH_TIMEOUT_MS = 20_000;
@@ -72,6 +71,8 @@ export const InterviewRoomPage: React.FC = () => {
   const followUpsRef = useRef(0);
   const answerPartsRef = useRef<string[]>([]);
   const answerSecondsRef = useRef(0);
+  const answerClipsRef = useRef<Blob[]>([]);
+  const followUpTextRef = useRef<string | undefined>(undefined);
   const turnRef = useRef({ start: 0, lastActivity: 0, lastText: '', speechMs: 0, noiseSum: 0, noiseCount: 0 });
 
   // Camera is shared by the self-view and the body language analysis
@@ -250,6 +251,8 @@ export const InterviewRoomPage: React.FC = () => {
       followUpsRef.current = 0;
       answerPartsRef.current = [];
       answerSecondsRef.current = 0;
+      answerClipsRef.current = [];
+      followUpTextRef.current = undefined;
       sayThenListen(`${intro} ${question.text}`.trim(), intro ? pauseMs : 0);
     },
     [sayThenListen, setStage]
@@ -269,7 +272,7 @@ export const InterviewRoomPage: React.FC = () => {
   }, [speak, beginListening, setPhase]);
 
   const submitTurn = useCallback(
-    async (payload: { answer?: string; audio?: Blob | null; seconds: number }) => {
+    async (payload: { answer?: string; clips?: Blob[]; seconds: number }) => {
       const question = questionRef.current;
       if (!id || !question) return;
 
@@ -279,7 +282,8 @@ export const InterviewRoomPage: React.FC = () => {
         const res = await interviewsApi.submitAnswer(id, {
           questionId: question.id,
           answer: payload.answer || undefined,
-          audioFile: payload.audio || undefined,
+          audioFiles: payload.clips,
+          followUp: followUpTextRef.current,
           durationSeconds: payload.seconds,
         });
 
@@ -299,7 +303,7 @@ export const InterviewRoomPage: React.FC = () => {
         } else if (res.nextQuestion) {
           setQuestionNumber((prev) => prev + 1);
           const isLast = questionNumber + 1 >= totalQuestions;
-          askQuestion(res.nextQuestion, buildAcknowledgement(res.evaluation.overallScore, isLast));
+          askQuestion(res.nextQuestion, buildAcknowledgement(res.evaluation.relevanceScore, isLast));
         }
       } catch (err) {
         if (token !== turnTokenRef.current) return;
@@ -325,6 +329,24 @@ export const InterviewRoomPage: React.FC = () => {
       });
     },
     [id, navigate, speak, setPhase]
+  );
+
+  // Ask about what was just said before the answer is analysed
+  const askFollowUp = useCallback(
+    async (answer: string) => {
+      const question = questionRef.current;
+      if (!id || !question) return;
+      followUpsRef.current += 1;
+      answerPartsRef.current.push(answer);
+      setPhase('processing');
+      const token = turnTokenRef.current;
+      const followUp = await interviewsApi.getFollowUp(id, question.id, answer).catch(() => buildFollowUp());
+      if (token !== turnTokenRef.current) return;
+      followUpTextRef.current = followUp;
+      setCurrentQuestion({ ...question, text: followUp });
+      sayThenListen(followUp);
+    },
+    [id, sayThenListen, setPhase]
   );
 
   // Called when the silence monitor decides the candidate has finished speaking
@@ -357,23 +379,21 @@ export const InterviewRoomPage: React.FC = () => {
       return;
     }
 
-    // A very short answer gets one gentle follow-up before it is scored
-    const wordCount = spoken ? spoken.split(/\s+/).length : 0;
     answerSecondsRef.current += seconds;
-    if (spoken && wordCount < SHORT_ANSWER_WORDS && followUpsRef.current < 1) {
-      followUpsRef.current += 1;
-      answerPartsRef.current.push(spoken);
+    if (spoken && followUpsRef.current < 1) {
+      if (blob) answerClipsRef.current.push(blob);
       resetRecording();
-      sayThenListen(buildFollowUp());
+      await askFollowUp(spoken);
       return;
     }
 
     const parts = [...answerPartsRef.current, spoken].filter(Boolean);
-    const hadFollowUp = answerPartsRef.current.length > 0;
+    // A silent reply to the follow-up adds no words, so its recording is left out
+    const clips = spoken && blob ? [...answerClipsRef.current, blob] : answerClipsRef.current;
     await submitTurn({
       answer: parts.join(' '),
-      // Separate recordings cannot be joined, so a follow-up answer is scored from the combined transcript
-      audio: hadFollowUp ? null : blob,
+      // A part without a recording would be lost from a server transcript, so then the text is used
+      clips: clips.length === parts.length ? clips : [],
       seconds: answerSecondsRef.current,
     });
   }, [
@@ -385,7 +405,7 @@ export const InterviewRoomPage: React.FC = () => {
     submitTurn,
     handleNoSpeech,
     askQuestion,
-    sayThenListen,
+    askFollowUp,
     setPhase,
   ]);
 
@@ -506,8 +526,13 @@ export const InterviewRoomPage: React.FC = () => {
       sayGoodbye(text);
       return;
     }
-    // Keep anything already said before a follow-up question
     const typedSeconds = Math.max(1, Math.round(text.split(/\s+/).length / 2.5));
+    if (followUpsRef.current < 1) {
+      answerSecondsRef.current += typedSeconds;
+      await askFollowUp(text);
+      return;
+    }
+    // Keep what was said before the follow-up question
     await submitTurn({
       answer: [...answerPartsRef.current, text].join(' '),
       seconds: answerSecondsRef.current + typedSeconds,

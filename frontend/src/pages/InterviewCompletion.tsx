@@ -1,19 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Award, ArrowRight, Home } from 'lucide-react';
+import { CheckCircle2, ArrowRight, Home } from 'lucide-react';
 import { interviewsApi } from '../api/interviews';
+import type { ReportData } from '../api/interviews';
+import { DIMENSIONS } from '../utils/dimensions';
 
 export const InterviewCompletionPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [score, setScore] = useState<number | null>(null);
+  const [report, setReport] = useState<ReportData | null>(null);
 
   useEffect(() => {
     if (!id) return;
     interviewsApi
       .getReport(id)
-      .then((res) => setScore(res.report.overallScore))
-      .catch(() => setScore(null));
+      .then((res) => setReport(res.report))
+      .catch(() => setReport(null));
   }, [id]);
 
   return (
@@ -29,14 +31,15 @@ export const InterviewCompletionPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-md flex items-center gap-6 max-w-sm w-full">
-        <div className="w-14 h-14 rounded-2xl bg-orange-100 text-[#FF6B00] flex items-center justify-center">
-          <Award className="w-7 h-7" />
-        </div>
-        <div className="text-left">
-          <div className="text-3xl font-extrabold text-[#FF6B00]">{score ?? '--'} / 100</div>
-          <div className="text-xs font-semibold text-slate-400">Overall score</div>
-        </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl w-full">
+        {DIMENSIONS.map((d) => (
+          <div key={d.key} className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-md">
+            <div className="text-2xl font-extrabold" style={{ color: d.color }}>
+              {report ? report[`${d.key}Score`] : '--'}
+            </div>
+            <div className="text-xs font-semibold text-slate-400">{d.label}</div>
+          </div>
+        ))}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md pt-2">

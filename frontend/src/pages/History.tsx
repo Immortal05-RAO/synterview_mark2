@@ -91,8 +91,8 @@ export const HistoryPage: React.FC = () => {
                 <div className="flex items-center gap-6">
                   <div className="text-right">
                     <div className="text-base font-extrabold text-[#FF6B00]">
-                      {typeof item.overallScore === 'number'
-                        ? `${item.overallScore}/100`
+                      {item.scores
+                        ? `Relevance ${item.scores.relevance} · Clarity ${item.scores.clarity}`
                         : item.status === 'IN_PROGRESS'
                         ? 'Resume'
                         : '—'}

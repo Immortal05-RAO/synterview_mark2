@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, CheckCircle, AlertCircle, MessageSquare } from 'lucide-react';
 import type { QuestionResult } from '../../api/interviews';
+import { AnswerAnalysis } from '../AnswerAnalysis';
 
 interface QuestionBreakdownProps {
   questions: QuestionResult[];
@@ -26,8 +27,6 @@ export const QuestionBreakdown: React.FC<QuestionBreakdownProps> = ({ questions 
       <div className="space-y-3">
         {questions.map((q, idx) => {
           const isExpanded = expandedIndex === idx;
-          const score = q.evaluation.overallScore;
-
           return (
             <div key={idx} className="border border-slate-200 rounded-2xl overflow-hidden transition-all">
               {/* Question Row Header */}
@@ -43,10 +42,6 @@ export const QuestionBreakdown: React.FC<QuestionBreakdownProps> = ({ questions 
                 </div>
 
                 <div className="flex items-center gap-4 flex-shrink-0">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base font-extrabold text-[#FF6B00]">{score}</span>
-                    <span className="text-[10px] text-slate-400 font-semibold">/100</span>
-                  </div>
                   {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
                 </div>
               </button>
@@ -64,8 +59,16 @@ export const QuestionBreakdown: React.FC<QuestionBreakdownProps> = ({ questions 
                     </p>
                   </div>
 
+                  {q.followUp && (
+                    <p className="text-slate-600">
+                      <span className="font-bold text-slate-700">Follow-up asked:</span> {q.followUp}
+                    </p>
+                  )}
+
+                  <AnswerAnalysis evaluation={q.evaluation} />
+
                   {/* Score Breakdown Pills */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                     <div className="bg-purple-50 p-2 rounded-lg border border-purple-200/60">
                       <span className="text-[10px] text-purple-600 font-semibold block">Technical</span>
                       <span className="font-bold text-purple-800 text-sm">{q.evaluation.technicalScore}</span>
@@ -82,16 +85,12 @@ export const QuestionBreakdown: React.FC<QuestionBreakdownProps> = ({ questions 
                       <span className="text-[10px] text-orange-600 font-semibold block">Communication</span>
                       <span className="font-bold text-orange-800 text-sm">{q.evaluation.communicationScore}</span>
                     </div>
-                    <div className="bg-amber-50 p-2 rounded-lg border border-amber-200/60">
-                      <span className="text-[10px] text-amber-600 font-semibold block">Confidence</span>
-                      <span className="font-bold text-amber-800 text-sm">{q.evaluation.confidenceScore}</span>
-                    </div>
                   </div>
 
                   {/* AI Feedback */}
                   {q.evaluation.feedback && (
                     <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100 text-slate-700">
-                      <span className="font-bold text-blue-900 block mb-0.5">AI Feedback:</span>
+                      <span className="font-bold text-blue-900 block mb-0.5">Feedback:</span>
                       <p>{q.evaluation.feedback}</p>
                     </div>
                   )}

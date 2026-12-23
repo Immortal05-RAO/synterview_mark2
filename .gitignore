@@ -37,3 +37,5 @@ frontend/dist-ssr/
 Thumbs.db
 .vscode/
 .idea/
+
+prototype/models/

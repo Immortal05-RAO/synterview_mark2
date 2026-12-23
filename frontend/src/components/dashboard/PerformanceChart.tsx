@@ -8,13 +8,8 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-
-interface TrendPoint {
-  session: string;
-  overall: number;
-  technical?: number;
-  communication?: number;
-}
+import { DIMENSIONS } from '../../utils/dimensions';
+import type { TrendPoint } from '../../utils/trend';
 
 interface PerformanceChartProps {
   data?: TrendPoint[];
@@ -22,8 +17,6 @@ interface PerformanceChartProps {
 
 export const PerformanceChart: React.FC<PerformanceChartProps> = ({ data = [] }) => {
   const hasData = data && data.length > 0;
-  const hasTechnical = hasData && data.some((d) => d.technical !== undefined);
-  const hasCommunication = hasData && data.some((d) => d.communication !== undefined);
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col justify-between h-[360px]">
@@ -31,27 +24,17 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({ data = [] })
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="text-base font-bold text-slate-800">Performance Trend</h3>
-          <p className="text-xs text-slate-400">Score progression across sessions</p>
+          <p className="text-xs text-slate-400">Each aspect across sessions</p>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-4 text-xs font-semibold">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FF6B00]" />
-            <span className="text-slate-600">Overall</span>
-          </div>
-          {hasTechnical && (
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-              <span className="text-slate-600">Technical</span>
+        <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+          {DIMENSIONS.map((d) => (
+            <div key={d.key} className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: d.color }} />
+              <span className="text-slate-600">{d.label}</span>
             </div>
-          )}
-          {hasCommunication && (
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span className="text-slate-600">Communication</span>
-            </div>
-          )}
+          ))}
         </div>
       </div>
 
@@ -74,9 +57,9 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({ data = [] })
                 contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', borderColor: '#e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
                 labelStyle={{ fontWeight: 'bold', color: '#1e293b' }}
               />
-              <Line type="monotone" dataKey="overall" stroke="#FF6B00" strokeWidth={3} dot={{ r: 4, fill: '#FF6B00' }} activeDot={{ r: 6 }} />
-              {hasTechnical && <Line type="monotone" dataKey="technical" stroke="#A855F7" strokeWidth={2.5} dot={{ r: 3, fill: '#A855F7' }} />}
-              {hasCommunication && <Line type="monotone" dataKey="communication" stroke="#22C55E" strokeWidth={2.5} dot={{ r: 3, fill: '#22C55E' }} />}
+              {DIMENSIONS.map((d) => (
+                <Line key={d.key} type="monotone" dataKey={d.key} name={d.label} stroke={d.color} strokeWidth={2.5} dot={{ r: 3, fill: d.color }} />
+              ))}
             </LineChart>
           </ResponsiveContainer>
         )}

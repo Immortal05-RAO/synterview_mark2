@@ -20,7 +20,18 @@ def clean_word(word: str) -> str:
     return re.sub(r"[^a-zA-Z']", "", word.lower())
 
 
-def calculate_speech_metrics(transcript: str, segments: List[Dict[str, Any]] = None, duration_seconds: float = 0.0) -> Dict[str, Any]:
+PAUSE_SECONDS = 0.5
+LONG_PAUSE_SECONDS = 2.0
+
+
+def word_gaps(words: List[Dict[str, Any]]) -> List[float]:
+    """Silences of at least PAUSE_SECONDS between consecutive words of one recording."""
+    gaps = (float(after["start"]) - float(before["end"]) for before, after in zip(words, words[1:]))
+    return [gap for gap in gaps if gap >= PAUSE_SECONDS]
+
+
+def calculate_speech_metrics(transcript: str, recordings: List[List[Dict[str, Any]]] = None, duration_seconds: float = 0.0) -> Dict[str, Any]:
+    """recordings holds the timed words of each clip; the wait between clips is not a pause."""
     if not transcript:
         return {
             "total_words": 0,
@@ -38,9 +49,6 @@ def calculate_speech_metrics(transcript: str, segments: List[Dict[str, Any]] = N
     all_words = []
     filler_count = 0
     repeated_words = 0
-    pauses = []
-    long_pauses = []
-
     # Process text words
     raw_words = transcript.split()
     for word in raw_words:
@@ -61,23 +69,8 @@ def calculate_speech_metrics(transcript: str, segments: List[Dict[str, Any]] = N
     spoken = " ".join(all_words)
     filler_count += sum(len(re.findall(rf"\b{phrase}\b", spoken)) for phrase in FILLER_PHRASES)
 
-    # Process segment timestamps if available
-    previous_end = None
-    if segments:
-        for segment in segments:
-            start = float(segment.get("start", 0.0))
-            end = float(segment.get("end", 0.0))
-
-            if previous_end is not None:
-                pause = start - previous_end
-                if pause > 0.5:
-                    pauses.append(pause)
-                if pause >= 2.0:
-                    long_pauses.append(pause)
-            previous_end = end
-
-        if not duration_seconds and segments:
-            duration_seconds = float(segments[-1].get("end", 0.0)) - float(segments[0].get("start", 0.0))
+    pauses = [gap for words in (recordings or []) for gap in word_gaps(words)]
+    long_pauses = [gap for gap in pauses if gap >= LONG_PAUSE_SECONDS]
 
     if not duration_seconds:
         # Fallback duration estimate: ~140 words per minute average reading speed

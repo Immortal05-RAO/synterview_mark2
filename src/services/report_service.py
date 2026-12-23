@@ -2,7 +2,7 @@ import json
 from typing import Dict, Any, List
 from sqlalchemy.orm import Session
 
-from src.models.interview import Interview, InterviewStatus
+from src.models.interview import Interview
 from src.models.evaluation import Answer, SpeechMetrics, Evaluation
 
 
@@ -19,8 +19,6 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
     rel_scores = []
     clar_scores = []
     comm_scores = []
-    conf_scores = []
-    overall_scores = []
 
     total_words_sum = 0
     total_duration_sum = 0.0
@@ -38,15 +36,12 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
         e_rel = eval_rec.relevance_score if eval_rec else 0
         e_clar = eval_rec.clarity_score if eval_rec else 0
         e_comm = eval_rec.communication_score if eval_rec else 0
-        e_conf = eval_rec.confidence_score if eval_rec else 0
-        e_overall = eval_rec.overall_score if eval_rec else 0
+        analysis = json.loads(ans.analysis.details) if ans.analysis else {}
 
         tech_scores.append(e_tech)
         rel_scores.append(e_rel)
         clar_scores.append(e_clar)
         comm_scores.append(e_comm)
-        conf_scores.append(e_conf)
-        overall_scores.append(e_overall)
 
         strengths_list = json.loads(eval_rec.strengths or "[]") if eval_rec else []
         improvements_list = json.loads(eval_rec.improvements or "[]") if eval_rec else []
@@ -75,14 +70,14 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
             "questionText": ans.question.text if ans.question else "",
             "answerText": ans.text or "",
             "transcript": ans.transcript or "",
+            "followUp": ans.analysis.follow_up if ans.analysis else None,
             "audioSubmitted": bool(ans.audio_path or ans.transcript),
             "evaluation": {
                 "technicalScore": e_tech,
                 "relevanceScore": e_rel,
                 "clarityScore": e_clar,
                 "communicationScore": e_comm,
-                "confidenceScore": e_conf,
-                "overallScore": e_overall,
+                **analysis,
                 "feedback": eval_rec.feedback if eval_rec else "",
                 "strengths": strengths_list,
                 "improvements": improvements_list
@@ -106,13 +101,6 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
     avg_rel = int(round(sum(rel_scores) / num_answers))
     avg_clar = int(round(sum(clar_scores) / num_answers))
     avg_comm = int(round(sum(comm_scores) / num_answers))
-    avg_conf = int(round(sum(conf_scores) / num_answers))
-    avg_overall = int(round(sum(overall_scores) / num_answers))
-
-    # A half-finished interview must not count towards the candidate's averages
-    if interview.status == InterviewStatus.COMPLETED:
-        interview.overall_score = float(avg_overall)
-        db.commit()
 
     avg_wpm = round(total_words_sum / (total_duration_sum / 60.0), 2) if total_duration_sum > 0 else 0.0
     avg_filler_rate = round(total_fillers_sum / total_words_sum, 4) if total_words_sum > 0 else 0.0
@@ -148,12 +136,10 @@ def generate_interview_report(db: Session, interview: Interview) -> Dict[str, An
     unique_improvements = list(dict.fromkeys(all_improvements))[:5]
 
     return {
-        "overallScore": avg_overall,
         "technicalScore": avg_tech,
         "communicationScore": avg_comm,
         "relevanceScore": avg_rel,
         "clarityScore": avg_clar,
-        "confidenceScore": avg_conf,
         "speechMetrics": aggregated_speech,
         "questionResults": question_results,
         "strengths": unique_strengths if unique_strengths else ["Good technical communication attempt"],

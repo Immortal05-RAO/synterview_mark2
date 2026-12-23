@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Dict, Optional, List
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -29,7 +29,6 @@ class InterviewDetail(BaseModel):
     numberOfQuestions: int
     status: str
     currentQuestionIndex: Optional[int] = 0
-    overallScore: Optional[float] = None
     createdAt: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -68,16 +67,29 @@ class SpeechMetricsSchema(BaseModel):
     longestPauseSeconds: float = 0.0
 
 
+class LexicalSchema(BaseModel):
+    words: int = 0
+    sentences: int = 0
+    coveredTerms: List[str] = []
+    missedTerms: List[str] = []
+    structureCues: List[str] = []
+
+
 class EvaluationSchema(BaseModel):
+    """Kept as separate observations on purpose: there is no overall score."""
     technicalScore: int = 0
     relevanceScore: int = 0
     clarityScore: int = 0
     communicationScore: int = 0
-    confidenceScore: int = 0
-    overallScore: int = 0
+    relevance: str = ""
+    missingConcepts: List[str] = []
+    clarityObservations: List[str] = []
     feedback: str = ""
     strengths: List[str] = []
     improvements: List[str] = []
+    source: str = ""  # "ai" or "rules"; empty for answers from before this was recorded
+    lexical: Optional[LexicalSchema] = None
+    semanticSimilarity: Optional[float] = None
 
 
 class SubmitAnswerResponse(BaseModel):
@@ -94,7 +106,7 @@ class InterviewListItem(BaseModel):
     id: str
     role: str
     interviewType: str
-    score: Optional[float] = None
+    scores: Optional[Dict[str, int]] = None  # averages per dimension, completed interviews only
     status: str
     createdAt: datetime
 
@@ -102,6 +114,16 @@ class InterviewListItem(BaseModel):
 class InterviewListResponse(BaseModel):
     success: bool = True
     interviews: List[InterviewListItem]
+
+
+class FollowUpRequest(BaseModel):
+    questionId: str
+    answer: str = Field(..., min_length=1, max_length=5000)
+
+
+class FollowUpResponse(BaseModel):
+    success: bool = True
+    followUp: str
 
 
 class HintRequest(BaseModel):
